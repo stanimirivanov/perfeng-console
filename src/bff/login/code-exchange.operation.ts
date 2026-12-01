@@ -14,6 +14,7 @@ type Admission = {
       readonly codeVerifier: string;
       readonly nonce: string;
       readonly returnIntent: LoginReturnIntent;
+      readonly context?: object;
     };
   };
 
@@ -58,6 +59,6 @@ export function exchangeCode(deps: CodeExchangeDependencies, target: string, coo
     if (!response.ok) return refused(response.reason);
     const decoded = deps.decode(response.body);
     if (!decoded.ok) return refused(decoded.reason);
-    return { ok: true as const, candidates: decoded.candidates, nonce: admitted.handoff.nonce,returnIntent: admitted.handoff.returnIntent, requestStartedAtMs: started, clearCookie: admitted.clearCookie };
+    return { ok: true as const, candidates: decoded.candidates, nonce: admitted.handoff.nonce,returnIntent: admitted.handoff.returnIntent, ...(admitted.handoff.context && { context: admitted.handoff.context }), requestStartedAtMs: started, clearCookie: admitted.clearCookie };
   });
 }

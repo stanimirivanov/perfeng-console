@@ -3,7 +3,7 @@ import type { InitialDelegationContext, VerifiedDelegationDependencies, Verified
 
 const instant = (value: number) => Number.isSafeInteger(value) && value >= 0 && !Number.isNaN(new Date(value).getTime());
 
-/** Retain credentials privately through one exchange and release only original-human observation. */
+/** Retain credentials privately through one exchange and return only original-human observation. */
 export function verifyDelegation(deps: VerifiedDelegationDependencies, input: InitialDelegationContext): Effect.Effect<VerifiedDelegationResult, unknown> {
   let captured: InitialDelegationContext | undefined;
   try { captured = structuredClone(input); } catch { /* Never serialize private context on refusal. */ }
@@ -31,12 +31,15 @@ export function verifyDelegation(deps: VerifiedDelegationDependencies, input: In
     const exchanged = clock();
     if (!deps.active() || exchanged === undefined || exchanged >= source.validUntilMs) return refused('unavailable');
     if (!response.ok) return { ok: false as const, reason: response.reason };
-    const verified = yield* deps.verify({ token: response.candidates.accessToken, subject: source.subject, requestStartedAtMs: response.requestStartedAtMs, expiresIn: response.candidates.expiresIn });
+    const bearer = response.candidates.accessToken;
+    const verified = yield* deps.verify({ token: bearer, subject: source.subject, requestStartedAtMs: response.requestStartedAtMs, expiresIn: response.candidates.expiresIn });
     yield* Effect.yieldNow;
     const finished = clock();
     if (!deps.active() || finished === undefined || finished >= source.validUntilMs) return refused('unavailable');
     if (!verified.ok) return { ok: false as const, reason: verified.reason };
     if (verified.issuer !== deps.issuer || verified.subject !== source.subject || verified.validUntilMs <= finished) return refused('invalid_token');
-    return { ok: true as const, stage: 'verified-delegated-observation' as const, issuer: deps.issuer, subject: source.subject, validUntilMs: Math.min(source.validUntilMs, verified.validUntilMs) };
+    const observation = { ok: true as const, stage: 'verified-delegated-observation' as const, issuer: deps.issuer, subject: source.subject, validUntilMs: Math.min(source.validUntilMs, verified.validUntilMs) };
+    deps.retain?.(observation, bearer);
+    return observation;
   });
 }

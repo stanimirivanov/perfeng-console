@@ -2,26 +2,68 @@ import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
-import { inspectImports } from './boundaries.ts';
+import { inspectImports, runReaderErrorTypeAllowed } from './boundaries.ts';
 import { publicImports, checkImportMaps } from './imports.ts';
 
 const serverBuiltins = new Set(['node:crypto', 'node:events', 'node:fs/promises', 'node:https', 'node:path', 'node:url']);
 
-const bundledBuiltins = new Set([...serverBuiltins, 'node:buffer', 'node:tls', 'node:stream', 'node:fs', 'node:module']);
+const bundledBuiltins = new Set([...serverBuiltins, 'node:buffer', 'node:tls', 'node:stream', 'node:fs', 'node:module', 'node:http']);
 const runtimePackages = new Set(['effect', 'effect/http/HttpClient', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage']);
 const lockedRuntimeDirectories = new Set([
   'effect@4.1.2',
   '@effect+platform-node@4.1.2_effect@4.1.2_redis@6.3.1',
   '@effect+platform-node-shared@4.1.2_effect@4.1.2',
   'undici@8.12.4',
+  'jose@6.2.17',
+  'jsonc-parser@3.3.1',
 ]);
 
-const serverSources = new Set([
+export const serverSources = new Set([
   'tools/serve-console.ts',
   'tools/console-server.ts',
   'tools/server/request-policy.ts',
   'tools/server/session-routes.ts',
   'tools/server/run-routes.ts',
+  'tools/server/named-routes.ts',
+  'src/bff/named-profile.ts',
+  'src/bff/transport/bounded-body.ts',
+  'src/bff/login/login-contracts.ts',
+  'src/bff/login/transactions.ts',
+  'src/bff/login/protocol.ts',
+  'src/bff/login/client-assertion.ts',
+  'src/bff/login/token-endpoint/token-post.ts',
+  'src/bff/login/token-endpoint/token-envelope.ts',
+  'src/bff/login/token-endpoint/token-response.ts',
+  'src/bff/login/code-exchange.operation.ts',
+  'src/bff/login/code-exchange.ts',
+  'src/bff/login/identity/signing-key-contracts.ts',
+  'src/bff/login/identity/snapshot-contracts.ts',
+  'src/bff/login/identity/signing-key-get.ts',
+  'src/bff/login/identity/strict-json.ts',
+  'src/bff/login/identity/signing-key.ts',
+  'src/bff/login/identity/jwks-admission.ts',
+  'src/bff/login/identity/signing-key-source.ts',
+  'src/bff/login/identity/key-policy.ts',
+  'src/bff/login/identity/signing-key-store.ts',
+  'src/bff/login/identity/signing-key-resolver.ts',
+  'src/bff/login/identity/epoch.ts',
+  'src/bff/login/identity/token-profile.ts',
+  'src/bff/login/identity/code-pair.ts',
+  'src/bff/login/identity/snapshot-verifier.ts',
+  'src/bff/login/identity/resolved-pair.operation.ts',
+  'src/bff/login/identity/resolved-pair-verifier.ts',
+  'src/bff/login/delegated-exchange-contracts.ts',
+  'src/bff/login/delegated-exchange.operation.ts',
+  'src/bff/login/delegated-exchange.ts',
+  'src/bff/login/identity/delegated-snapshot-verifier.ts',
+  'src/bff/login/identity/resolved-delegated.operation.ts',
+  'src/bff/login/identity/resolved-delegated-verifier.ts',
+  'src/bff/login/verified-delegation-contracts.ts',
+  'src/bff/login/verified-delegation.operation.ts',
+  'src/bff/login/verified-delegation.ts',
+  'src/bff/login/login-delegation-contracts.ts',
+  'src/bff/login/login-delegation.operation.ts',
+  'src/bff/login/login-delegation.ts',
   'tools/server/static-route.ts',
   'src/bff/public-api.ts',
   'src/bff/config-public-api.ts',
@@ -50,6 +92,8 @@ export async function bundleServer(root: string) {
     entryPoints: ['tools/serve-console.ts'],
     bundle: true,
     format: 'esm',
+    // jsonc-parser's UMD entry hides relative require calls from esbuild.
+    mainFields: ['module', 'main'],
     platform: 'node',
     target: 'node26',
     metafile: true,
@@ -63,9 +107,18 @@ export async function bundleServer(root: string) {
     inspectImports(source, (node, specifier) => {
       if (!specifier || !ts.isStringLiteralLike(specifier)) throw new Error('Computed product import: ' + file);
       const name = specifier.text;
-      if (name === 'node:http' && ['tools/server/request-policy.ts', 'tools/server/session-routes.ts', 'tools/server/run-routes.ts', 'tools/server/static-route.ts'].includes(file) &&
+      if (name === 'node:http' && ['tools/server/request-policy.ts', 'tools/server/session-routes.ts', 'tools/server/run-routes.ts', 'tools/server/named-routes.ts', 'tools/server/static-route.ts'].includes(file) &&
           ts.isImportDeclaration(node) && node.importClause?.isTypeOnly && !node.importClause.name && node.importClause.namedBindings &&
           ts.isNamedImports(node.importClause.namedBindings) && node.importClause.namedBindings.elements.length > 0 && node.importClause.namedBindings.elements.every(member => ['IncomingMessage', 'ServerResponse'].includes((member.propertyName ?? member.name).text))) return;
+      const trustWire = ['src/bff/login/token-endpoint/token-post.ts', 'src/bff/login/identity/signing-key-get.ts'].includes(file);
+      if (trustWire && name === 'node:http' && ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly &&
+          !node.importClause?.name && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings) &&
+          node.importClause.namedBindings.elements.length === 1 &&
+          (node.importClause.namedBindings.elements[0]?.propertyName ?? node.importClause.namedBindings.elements[0]?.name)?.text === 'maxHeaderSize') return;
+      if ((trustWire && name === 'effect/http/HttpClientRequest') ||
+          (name === 'effect/http/HttpClientError' && runReaderErrorTypeAllowed(file, node)) ||
+          (file === 'src/bff/login/identity/token-profile.ts' && name === 'jose') ||
+          (file === 'src/bff/login/identity/strict-json.ts' && name === 'jsonc-parser')) return;
       if (serverBuiltins.has(name) || (file === 'src/bff/config.ts' && name === 'node:fs') || (file.startsWith('src/bff/') && runtimePackages.has(name))) return;
       const target = publicImports[name] ?? (name.startsWith('.') ? relative(root, resolve(root, dirname(file), name)) : name);
       if (target.startsWith('src/shared/contracts/') &&

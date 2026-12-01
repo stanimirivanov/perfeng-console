@@ -1,3 +1,4 @@
+import { protectedFileAccessAllowed } from '#perfeng/bff-config';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -324,4 +325,17 @@ test('fixed-origin Run transport enforces credential, TLS and response boundarie
     } finally { if (child.exitCode === null) child.kill('SIGKILL'); }
   });
 
+});
+
+
+test('named protected file policy admits only the effective owner or a matching root-owned read group', () => {
+  const mounted = { uid: 0, gid: 2000, mode: 0o440 };
+  assert.equal(protectedFileAccessAllowed(mounted, 1000, [1000, 2000], true), true);
+  assert.equal(protectedFileAccessAllowed(mounted, 1000, [1000], true), false);
+  assert.equal(protectedFileAccessAllowed(mounted, 1000, [2000], false), false);
+  for (const mode of [0o444, 0o460, 0o470]) {
+    assert.equal(protectedFileAccessAllowed({ ...mounted, mode }, 1000, [2000], true), false);
+  }
+  assert.equal(protectedFileAccessAllowed({ ...mounted, uid: 2001 }, 1000, [2000], true), false);
+  assert.equal(protectedFileAccessAllowed({ ...mounted, uid: 1000, mode: 0o400 }, 1000, [], true), true);
 });

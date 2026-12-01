@@ -90,7 +90,7 @@ and integration tests live under `tests/`. Follow the
 | Behavior | `make test` | A Node test fails, the suite is empty, or TAP reports any skipped or todo cases. Boundary tests exercise actual TS syntax on temporary source trees |
 | Local aggregate | `pnpm check` (`make verify`) | Toolchain, offline contracts, lint/imports, types, architecture, Node tests, Angular tests/accounting and production build/distribution scan |
 | Browser | `make browser-test` | Chromium journeys or browser accounting fail |
-| Installation | `make console-isolation-check` | Product-only build, archive install or startup with verifier absent fails |
+| Installation | `make console-isolation-check` | Product-only build, archive install, local pairing or named TLS startup with verifier absent fails |
 | Stack fixture | `make stack-admission` | Pinned Material/CSP/runtime qualification fixture fails |
 | Harness faults | `make harness-self-test` | An injected fault fails to trigger its intended product/accounting gate |
 | Guide artifact | `make guide` | Tagged journey/capture/provenance fails; output stays outside Git |
@@ -296,20 +296,21 @@ This guard does not activate the blocked Effect candidate or retire Ajv.
 
 ## Fixed-origin upstream transport
 
-The BFF supports exact Run and bound artifact-list reads at its upstream boundary.
-Artifact metadata/digests are claims; this does not qualify artifact-body transfer.
-Deployment configuration provides the approved HTTPS origin, CA file and
-bearer file. Load the files at transport construction and reconstruct the
-transport to rotate either. On Linux with procfs, use canonical absolute
-paths under root- or service-user-owned directories without group or other
-write access. The files must be private, singly linked regular files owned
-by the effective service user. Keep them outside source and build output.
+The BFF supports exact Run and bound artifact-list reads in both profiles. Local
+pairing uses its own fixed HTTPS origin, CA and bearer files. The explicit named
+profile uses its own fixed issuer, Control Plane origin, CA files and distinct
+login/delegation keys. These paths are runtime inputs. Keep them outside source
+and build output. See the [protected mount policy](docs/development/named-console-image.md#runtime-inputs).
 
-The defaults cap the whole read at three seconds and one MiB. The transport
-uses explicit TLS trust, refuses redirects, and returns bounded reason codes
-for failures. The integration test uses OpenSSL and loopback HTTPS. Session
-binding and safe browser presentation are implemented for the local paired
-Run-detail slice; shared identity and general session coordination remain separate.
+Named original report downloads independently authorize fresh metadata and
+content reads at the provider. The BFF checks Run/artifact identity, response
+headers, length and SHA-256 against the registration before returning the original
+bytes. The three-second deadline covers both reads and the body cap is one MiB.
+Logout, replacement, expiry, disconnect and listener shutdown interrupt work
+owned by the affected named grant. Recheck that grant before dispatching each
+provider request and before exposing a response. The TLS fixtures exercise the
+report transition and peer closure. The archive isolation check starts both
+profiles from the extracted product with the verifier absent.
 
 ## Effect Node transport admission (issue #33)
 

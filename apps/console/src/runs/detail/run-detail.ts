@@ -21,6 +21,11 @@ export class RunDetail {
     return value.status === 'available' ? value.artifacts : [];
   });
 
+  protected originalReportUrl(artifactId: string): string {
+    return '/console/api/runs/' + encodeURIComponent(this.run().id) +
+      '/artifacts/' + encodeURIComponent(artifactId) + '/original-report';
+  }
+
   constructor() {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#detail-title')?.focus());
   }

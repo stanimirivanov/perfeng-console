@@ -1,2 +1,2 @@
-export { loadUpstreamConfig } from './config.ts';
+export { loadUpstreamConfig, protectedFileAccessAllowed } from './config.ts';
 export type { UpstreamConfig } from './config.ts';

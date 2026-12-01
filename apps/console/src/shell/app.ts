@@ -33,5 +33,9 @@ export class App {
       main.focus();
     }
   }
+  protected login() {
+    const runId = /^\/runs\/(perf-[0-9]{8}-[0-9]{6}-[a-f0-9]{8})(?:#.*)?$/.exec(this.router.url)?.[1];
+    return this.session.login(runId);
+  }
   protected signOut() { return this.session.signOut(); }
 }

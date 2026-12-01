@@ -300,6 +300,10 @@ test('token POST may read the effective header limit without acquiring native di
 
 test('extracted server handlers retain exact capabilities', () => {
   assert.equal(inspect({ 'tools/server/run-routes.ts': 'new AbortController();' }), '');
+  assert.equal(inspect({ 'tools/server/named-routes.ts': 'new AbortController();' }), '');
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { createNamedRunTransport } from '#perfeng/bff';" }), /OWN-13/);
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { request } from 'node:https';" }), /OWN-03|OWN-13/);
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { startNamedProfile } from '#perfeng/bff-named-profile';" }), /OWN-13/);
   for (const file of ['tools/server/request-policy.ts', 'tools/server/session-routes.ts', 'tools/server/static-route.ts']) {
     assert.match(inspect({ [file]: 'new AbortController();' }), /OWN-03/);
     assert.match(inspect({ [file]: "import { request } from 'node:https';" }), /OWN-03|OWN-13/);
@@ -385,4 +389,45 @@ test('shared token-endpoint modules retain their reviewed neutral foundations', 
     'src/bff/login/login-contracts.ts': 'export type T = string;',
     'src/bff/transport/bounded-body.ts': 'export const readBoundedUtf8 = () => undefined;',
   }), '');
+});
+
+test('named profile composes only the reviewed login and reader factories', () => {
+  const profile = 'src/bff/named-profile.ts';
+  const files = {
+    'src/bff/login/login-delegation.ts': 'export function makeLoginDelegation() {}',
+    'src/bff/transport.ts': 'export function createNamedRunTransport() {} export function createRunTransport() {}',
+  };
+  assert.equal(inspect({ ...files, [profile]: "import { makeLoginDelegation } from './login/login-delegation.ts'; import { createNamedRunTransport } from './transport.ts';" }), '');
+  for (const code of [
+    "import { createRunTransport } from './transport.ts';",
+    "import * as T from './transport.ts';",
+    "void import('./login/login-delegation.ts');",
+  ]) assert.match(inspect({ ...files, [profile]: code }), /OWN-01/, code);
+});
+
+test('incoming tools can use only their named entry members in the reviewed import form', () => {
+  const entry = '#perfeng/bff-named-profile';
+  assert.equal(inspect({
+    'tools/console-server.ts': `import { startNamedProfile } from '${entry}'; import type { NamedProfile, NamedProfileConfig } from '${entry}';`,
+    'tools/server/named-routes.ts': `import type { NamedProfile } from '${entry}';`,
+    'tools/serve-console.ts': `import { loadNamedTls } from '${entry}';`,
+  }), '');
+  for (const code of [
+    `import { NamedProfile } from '${entry}';`,
+    `import { startNamedProfile } from '${entry}';`,
+    `import * as P from '${entry}';`,
+    `void import('${entry}');`,
+  ]) assert.match(inspect({ 'tools/server/named-routes.ts': code }), /OWN-13/, code);
+  assert.match(inspect({ 'tools/console-server.ts': `import { loadNamedTls } from '${entry}';` }), /OWN-13/);
+});
+
+
+test('named session and request adapters can cancel work without acquiring native dispatch', () => {
+  assert.equal(inspect({
+    'src/bff/session.ts': 'const revoked = new AbortController(); setTimeout(() => revoked.abort(), 100);',
+    'tools/server/run-routes.ts': 'AbortSignal.any([new AbortController().signal]);',
+    'tools/server/named-routes.ts': 'AbortSignal.any([new AbortController().signal]);',
+  }), '');
+  assert.match(inspect({ 'src/bff/session.ts': 'fetch("/");' }), /OWN-03/);
+  assert.match(inspect({ 'tools/preview.mjs': 'AbortSignal.any([]);' }), /OWN-03/);
 });

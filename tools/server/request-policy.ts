@@ -8,7 +8,7 @@ export const SESSION_PATH = '/console/api/session';
 /** Admit only the bound loopback authority and same-origin browser API traffic. */
 export function requestAllowed(req: IncomingMessage, origin: string): boolean {
   return req.headersDistinct.host?.length === 1 && req.headers.host === new URL(origin).host &&
-    (req.headers.origin === undefined || req.headers.origin === origin) &&
+    (req.headers.origin === undefined || (req.headersDistinct.origin?.length === 1 && req.headers.origin === origin)) &&
     !(req.headers['sec-fetch-site'] === 'cross-site' && req.url?.startsWith('/console/api/'));
 }
 

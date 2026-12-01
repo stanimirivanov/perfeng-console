@@ -19,6 +19,9 @@ export type VerifiedDelegationResult = Extract<DelegatedExchangeResult, { ok: fa
   readonly subject: string;
   readonly validUntilMs: number;
 };
+export type VerifiedDelegationSuccess = Extract<VerifiedDelegationResult, { ok: true; }>;
+export type RetainVerifiedBearer = (observation: VerifiedDelegationSuccess, bearer: string) => void;
+
 export interface VerifiedDelegation {
   readonly delegate: (context: InitialDelegationContext) => Effect.Effect<VerifiedDelegationResult, unknown>;
   readonly stop: () => void;
@@ -29,5 +32,6 @@ export interface VerifiedDelegationDependencies {
   readonly now: () => number;
   readonly exchange: (token: string, validUntilMs: number) => Effect.Effect<DelegatedExchangeResult, unknown>;
   readonly verify: DelegatedVerifier['verify'];
+  readonly retain?: RetainVerifiedBearer;
 }
 export type VerifiedDelegationConfig = DelegatedExchangeConfig;

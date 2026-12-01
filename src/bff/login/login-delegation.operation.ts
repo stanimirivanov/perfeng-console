@@ -4,7 +4,7 @@ import type { CodePairRequest } from './identity/snapshot-contracts.ts';
 
 const instant = (value: number) => Number.isSafeInteger(value) && value >= 0 && !Number.isNaN(new Date(value).getTime());
 
-/** Keep exact consumed response custody through signed pair proof and delegation; never release credentials. */
+/** Keep exact consumed response custody through signed pair proof and delegation; keep credentials out of outcomes. */
 export function consumeLoginDelegation(deps: LoginDelegationDependencies, target: string, cookies: readonly string[]): Effect.Effect<LoginDelegationResult, unknown> {
   return Effect.gen(function* () {
     if (!deps.active()) return { ok: false as const, reason: 'unavailable' as const };
@@ -15,6 +15,7 @@ export function consumeLoginDelegation(deps: LoginDelegationDependencies, target
     // Own primitive credential/context values before either verifier can suspend.
     const request: CodePairRequest = { nonce: response.nonce, requestStartedAtMs: response.requestStartedAtMs, candidates: { stage: 'unverified-code', idToken: response.candidates.idToken, accessToken: response.candidates.accessToken, expiresIn: response.candidates.expiresIn } };
     const initialAccessToken = request.candidates.accessToken;
+    const { context } = response;
     const returnIntent = response.returnIntent.kind === 'run' ? { kind: 'run' as const, runId: response.returnIntent.runId } : { kind: 'home' as const };
     let highWater = request.requestStartedAtMs;
     function clock() {
@@ -42,6 +43,8 @@ export function consumeLoginDelegation(deps: LoginDelegationDependencies, target
     if (!deps.active() || finished === undefined || finished >= originalUntilMs) return refused('unavailable');
     if (!delegated.ok) return { ok: false as const, reason: delegated.reason, clearCookie };
     if (delegated.issuer !== originalIssuer || delegated.subject !== originalSubject || !instant(delegated.validUntilMs) || delegated.validUntilMs <= finished) return refused('invalid_token');
-    return { ok: true as const, stage: 'verified-login-delegation' as const, issuer: originalIssuer, subject: originalSubject, validUntilMs: Math.min(originalUntilMs, delegated.validUntilMs), returnIntent, clearCookie };
+    const observation = { ok: true as const, stage: 'verified-login-delegation' as const, issuer: originalIssuer, subject: originalSubject, validUntilMs: Math.min(originalUntilMs, delegated.validUntilMs), returnIntent, ...(context && { context }), clearCookie };
+    if (deps.retain && !deps.retain(observation, delegated)) return refused('unavailable');
+    return observation;
   });
 }

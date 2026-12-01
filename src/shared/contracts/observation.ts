@@ -28,6 +28,7 @@ export interface ArtifactClaim {
   sizeBytes: number;
   mediaType: string;
   format: string;
+  downloadable?: true;
 }
 /** Browser display availability derived from an admitted artifact read.
  * The BFF wire response instead carries artifacts inside an Observation freshness envelope.

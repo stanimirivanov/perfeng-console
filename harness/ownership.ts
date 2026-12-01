@@ -38,6 +38,7 @@ export const roles: Readonly<Record<string, Role>> = {
   'src/bff/config.ts': 'adapter',
   'src/bff/csp.ts': 'adapter',
   'src/bff/session.ts': 'adapter',
+  'src/bff/named-profile.ts': 'composition',
   'src/bff/login/transactions.ts': 'adapter',
   'src/bff/login/protocol.ts': 'adapter',
   'src/bff/login/client-assertion.ts': 'adapter',
@@ -161,7 +162,8 @@ export function checkOwnership(root: string, registry: Readonly<Record<string, R
       }
     }
     const tool = name.startsWith('tools/');
-    const nativeAllowed = (member: string, node: ts.Node) => role === 'adapter' && !name.startsWith('src/bff/login/identity/') && name !== 'src/bff/transport/bounded-body.ts' && (!tool ||
+    const nativeAllowed = (member: string, node: ts.Node) => role === 'adapter' && !name.startsWith('src/bff/login/identity/') && name !== 'src/bff/transport/bounded-body.ts' &&
+      (name !== 'src/bff/session.ts' || ['AbortController', 'setTimeout'].includes(member)) && (!tool ||
       toolGlobalAllowed(name, member) || (member === 'setTimeout' && toolListenerTimerAllowed(name, node, checker)));
     const providerBindings = new Set<ts.Symbol>();
     inspectImports(source, (node, specifier) => {
@@ -212,7 +214,10 @@ export function checkOwnership(root: string, registry: Readonly<Record<string, R
           ? targetName === 'src/bff/login/code-exchange.ts' ? 'createCodeExchange'
             : targetName === 'src/bff/login/identity/resolved-pair-verifier.ts' ? 'makeCodePairVerifier'
               : targetName === 'src/bff/login/verified-delegation.ts' ? 'makeVerifiedDelegation' : undefined : undefined;
-        const factoryMember = loginFactoryMember ?? delegationFactoryMember ?? custodyFactoryMember;
+        const namedFactoryMember = name === 'src/bff/named-profile.ts' && targetRole === 'composition'
+          ? targetName === 'src/bff/login/login-delegation.ts' ? 'makeLoginDelegation'
+            : targetName === 'src/bff/transport.ts' ? 'createNamedRunTransport' : undefined : undefined;
+        const factoryMember = namedFactoryMember ?? loginFactoryMember ?? delegationFactoryMember ?? custodyFactoryMember;
         const factoryClause = ts.isImportDeclaration(node) ? node.importClause : undefined;
         const factoryBindings = factoryClause && !factoryClause.name && factoryClause.namedBindings;
         const factoryImport = factoryMember && !factoryClause?.isTypeOnly && factoryBindings && ts.isNamedImports(factoryBindings) &&

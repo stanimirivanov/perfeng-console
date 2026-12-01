@@ -43,7 +43,10 @@
         <dt>Media type</dt><dd>{{ claim.mediaType }}</dd>
         <dt>Format</dt><dd>{{ claim.format }}</dd>
       </dl>
+      @if (claim.downloadable) {
+        <a [href]="originalReportUrl(claim.id)">Download original report</a>
+      }
     }
   }
-  <p>Artifact contents, verified provenance and report verdicts are unavailable in this view.</p>
+  <p>Report verdicts and verified provenance are unavailable in this view.</p>
 </section>

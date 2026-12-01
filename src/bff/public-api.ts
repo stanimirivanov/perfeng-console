@@ -1,1 +1,1 @@
-export { createRunTransport } from './transport.ts';
+export { createRunTransport, createNamedRunTransport } from './transport.ts';

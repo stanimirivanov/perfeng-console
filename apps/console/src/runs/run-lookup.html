@@ -4,7 +4,7 @@
 <form (submit)="find($event, id.value)">
   <label for="run-id">Run ID</label>
   <input id="run-id" #id required maxlength="100" autocomplete="off" spellcheck="false"
-    aria-describedby="lookup-help" (input)="invalidate('input')">
+    [value]="linkedRun()" aria-describedby="lookup-help" (input)="invalidate('input')">
   <button type="submit">Look up Run</button>
 </form>
 <p role="status">{{ status() }}</p>

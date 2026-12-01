@@ -18,3 +18,12 @@ export type ArtifactResult = {
   ok: false;
   reason: Failure;
 };
+
+export type ReportResult = {
+  ok: true;
+  bytes: Buffer;
+  digest: string;
+} | {
+  ok: false;
+  reason: Failure;
+};

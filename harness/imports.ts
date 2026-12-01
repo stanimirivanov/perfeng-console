@@ -22,6 +22,7 @@ export const publicImports: Readonly<Record<string, string>> = {
   "#perfeng/harness/import-lint": "harness/import-lint.mjs",
 
   "#perfeng/contracts": "src/shared/contracts/public-api.ts",
+  "#perfeng/bff-named-profile": "src/bff/named-profile.ts",
   "#perfeng/bff": "src/bff/public-api.ts",
   "#perfeng/bff-config": "src/bff/config-public-api.ts",
   "#perfeng/bff-login-protocol": "src/bff/login/protocol.ts",

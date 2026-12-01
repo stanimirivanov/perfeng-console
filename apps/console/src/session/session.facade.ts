@@ -18,6 +18,7 @@ export class SessionFacade implements SessionUi {
   readonly pending = this.store.pending;
   readonly message = this.store.message;
   private csrf = '';
+  private signInMode: 'pairing' | 'named' = 'pairing';
   private disposed = false;
   private generation = 0;
   private work?: Fiber.Fiber<SessionReply>;
@@ -27,7 +28,8 @@ export class SessionFacade implements SessionUi {
       if (this.work) {
         Effect.runFork(Fiber.interrupt(this.work));
       }
-      this.store.complete('pairing', 'Session changed or expired. Pair the console again.');
+      this.store.complete(this.signInMode, this.signInMode === 'named'
+        ? 'Session changed or expired. Sign in again.' : 'Session changed or expired. Pair the console again.');
     });
     inject(DestroyRef).onDestroy(() => {
       unsubscribe(); this.disposed = true; this.generation++; this.csrf = '';
@@ -41,13 +43,14 @@ export class SessionFacade implements SessionUi {
     if (preview) { void this.access.refresh(); } else { void this.request(); }
   }
   pair(code: string) { return this.pending() ? Promise.resolve(false) : this.request('pair', code); }
+  login(runId?: string) { return this.pending() ? Promise.resolve(false) : this.request('login', runId); }
   async signOut() { if (!this.pending()) { await this.request('logout', this.csrf); } }
-  private async request(action?: 'pair' | 'logout', credential?: string) {
+  private async request(action?: 'pair' | 'logout' | 'login', credential?: string) {
     if (this.disposed) {
       return false;
     }
     // Revoke old work before replacement/logout dispatch, even when that dispatch fails.
-    if (action) {
+    if (action === 'pair' || action === 'logout') {
       this.boundary.invalidate();
     }
     const epoch = this.boundary.epoch();
@@ -63,11 +66,18 @@ export class SessionFacade implements SessionUi {
       throw new Error('Session operation failed');
     }
     const reply = result.value;
+    if (reply.mode === 'redirect') {
+      reply.follow();
+      return false;
+    }
+    if (reply.mode === 'named' || (reply.mode === 'paired' && reply.named)) {this.signInMode = 'named';}
     if (reply.mode !== 'paired') {
       this.boundary.invalidate();
     }
     this.csrf = reply.mode === 'paired' ? reply.csrf : '';
-    this.store.complete(reply.mode === 'unavailable' ? 'pairing' : reply.mode,reply.mode === 'unavailable' ? 'Session unavailable. Check the code or restart the local server.' : '');
+    this.store.complete(reply.mode === 'unavailable' ? this.signInMode : reply.mode,reply.mode === 'unavailable'
+      ? (this.signInMode === 'named' ? 'Sign-in unavailable. Try again.' : 'Session unavailable. Check the code or restart the local server.')
+      : '');
     if (reply.mode === 'paired') {
       void this.access.refresh();
     }

@@ -52,3 +52,77 @@ export function createSession(now = () => performance.now()) {
     },
   };
 }
+
+/** Named sessions own a fixed read capability and cancel it when the signed grant ends. */
+export function createNamedSessions<Reader>(now: () => number) {
+  const sessions = new Map<string, {
+    csrf: string;
+    validUntilMs: number;
+    runs: Reader;
+    controller: AbortController;
+    expiry: ReturnType<typeof setTimeout>;
+  }>();
+  const owner = new AbortController();
+  let highWater = 0;
+
+  function revoke(id: string) {
+    const session = sessions.get(id);
+    if (!session) return false;
+    sessions.delete(id);
+    clearTimeout(session.expiry);
+    session.controller.abort();
+    return true;
+  }
+
+  function stop() {
+    owner.abort();
+    for (const id of sessions.keys()) revoke(id);
+  }
+
+  function clock() {
+    if (owner.signal.aborted) return;
+    try {
+      const time = now();
+      if (Number.isSafeInteger(time) && time >= highWater) {
+        highWater = time;
+        return time;
+      }
+    } catch { /* An unavailable clock invalidates signed authority. */ }
+    stop();
+  }
+
+  function read(id: string | undefined) {
+    const time = clock();
+    if (!id || time === undefined) return;
+    const session = sessions.get(id);
+    if (session && session.validUntilMs > time) {
+      return { csrf: session.csrf, runs: session.runs, signal: session.controller.signal };
+    }
+    revoke(id);
+  }
+
+  return {
+    signal: owner.signal,
+    establish(previous: string | undefined, bind: (active: () => boolean) => Reader, validUntilMs: number) {
+      const time = clock();
+      if (time === undefined || !Number.isSafeInteger(validUntilMs) || validUntilMs <= time ||
+          validUntilMs - time > 2_147_483_647) return;
+      for (const [id, session] of sessions) if (session.validUntilMs <= time) revoke(id);
+      if (previous ? !sessions.has(previous) : sessions.size >= 128) return;
+      const id = secret();
+      if (sessions.has(id)) return;
+      const runs = bind(() => !!read(id));
+      if (previous) revoke(previous);
+      const expiry = setTimeout(() => revoke(id), validUntilMs - time).unref();
+      sessions.set(id, { csrf: secret(), runs, validUntilMs, controller: new AbortController(), expiry });
+      return id;
+    },
+    read,
+    logout(id: string | undefined, csrf: string | undefined) {
+      if (!id || !csrf) return false;
+      const session = read(id);
+      return !!session && matches(csrf, session.csrf) && revoke(id);
+    },
+    stop,
+  };
+}

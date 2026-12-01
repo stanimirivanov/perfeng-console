@@ -12,7 +12,7 @@ import type { TestContext } from 'node:test';
 import { Effect, Exit, Scope } from 'effect';
 import { makeLoginDelegation } from '#perfeng/bff-login-delegation';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, retain?: (result: object, bearer: string) => void) {
   const directory = mkdtempSync(join(tmpdir(), 'verified-exchange-'));
   const cert = join(directory, 'cert');
   const key = join(directory, 'key');
@@ -101,7 +101,7 @@ async function fixture(t: TestContext) {
   issuer = 'https://127.0.0.1:' + address.port + '/realms/perfeng';
   const scope = Scope.makeUnsafe();
   const config = { issuer, consoleOrigin: 'https://console.example', ca: readFileSync(cert, 'utf8'), delegatePrivateKeyPem: delegate.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(), loginPrivateKeyPem: client.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString() };
-  const acquisition = makeLoginDelegation(config, () => state.now);
+  const acquisition = makeLoginDelegation(config, () => state.now, retain);
   config.issuer = 'https://never-fetch.invalid/realms/attacker';
   const owner = await Effect.runPromise(Scope.provide(acquisition, scope));
   t.after(() => Effect.runPromise(Scope.close(scope, Exit.succeed(undefined))));
@@ -169,4 +169,24 @@ test('accepted absent-at_hash profile retains exact authenticated-response custo
   const attempt = f.attempt();
   assert.equal((await Effect.runPromise(f.owner.complete(attempt.target, attempt.cookies))).ok, true);
   assert.equal(f.state.posts, 2);
+});
+
+test('only final verified login can hand exact delegated custody to its product owner', async t => {
+  const custody = new Map<object, string>();
+  const f = await fixture(t, (result, bearer) => custody.set(result, bearer));
+  f.state.mode = 'foreign-delegate';
+  const refused = f.attempt();
+  assert.equal((await Effect.runPromise(f.owner.complete(refused.target, refused.cookies))).ok, false);
+  assert.equal(custody.size, 0);
+  f.state.mode = 'valid';
+  const attempt = f.attempt();
+  const result = await Effect.runPromise(f.owner.complete(attempt.target, attempt.cookies));
+  assert.equal(result.ok, true);
+  const bearer = custody.get(result);
+  assert.ok(bearer);
+  assert.equal(JSON.stringify(result).includes(bearer), false);
+  const claims = JSON.parse(Buffer.from(bearer.split('.')[1]!, 'base64url').toString());
+  assert.equal(claims.sub, 'engineer');
+  assert.equal(claims.aud, 'perfeng-control-plane');
+  assert.equal(claims.azp, 'perfeng-console-delegate');
 });

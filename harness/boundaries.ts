@@ -21,6 +21,15 @@ export const policy: Readonly<Record<string, Policy>> = {
   simulator: { layers: ['scenarios', 'generated'], packages: ['node:child_process', 'node:crypto', 'node:fs', 'node:path'] },
 };
 
+/** Admit the Run reader's exact erased HTTP error type at each server scan. */
+export function runReaderErrorTypeAllowed(file: string, node: ts.Node): boolean {
+  const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+  const bindings = clause?.namedBindings;
+  return file === 'src/bff/run-reader.ts' && !!clause?.isTypeOnly && !clause.name &&
+    !!bindings && ts.isNamedImports(bindings) && bindings.elements.length === 1 &&
+    (bindings.elements[0]?.propertyName ?? bindings.elements[0]?.name)?.text === 'HttpClientError';
+}
+
 function inspectFile(root: string, file: string, owner: string): string[] {
   const schemaModule = relative(join(root, 'src/generated/schemas'), file);
   const browserSchema = owner === 'generated' && !schemaModule.startsWith('..');
@@ -108,6 +117,7 @@ function inspectFile(root: string, file: string, owner: string): string[] {
       values: readonly string[];
       types: readonly string[];
     }> = {
+      'src/bff/named-profile.ts': { values: ['Effect', 'Exit', 'Scope'], types: [] },
       'src/bff/login/verified-code-exchange.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
       'src/bff/login/verified-delegation.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
       'src/bff/login/login-delegation.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
@@ -128,6 +138,11 @@ function inspectFile(root: string, file: string, owner: string): string[] {
       if (!bindings || !ts.isNamedImports(bindings) || !bindings.elements.length || !bindings.elements.every(member =>
         (clause?.isTypeOnly || member.isTypeOnly ? verifiedAdmission.types : verifiedAdmission.values).includes((member.propertyName ?? member.name).text)))
         report(node, 'package', 'Verified exchange uses exact named Effect capabilities; ports stay type-only.');
+      return;
+    }
+    if (name === 'effect/http/HttpClientError') {
+      if (!runReaderErrorTypeAllowed(relative(root, file), node))
+        report(node, 'package', 'Only the Run reader may import the named HttpClientError declaration through import type.');
       return;
     }
     const rules = policy[owner]!;

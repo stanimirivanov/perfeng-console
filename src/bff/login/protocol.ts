@@ -48,8 +48,8 @@ export function createLoginProtocol(config: LoginProtocolConfig, now?: () => num
   const profile = fixedProfile(config);
   const transactions = createLoginTransactions(now);
   return {
-    begin(intent: unknown) {
-      const pending = transactions.begin(intent);
+    begin(intent: unknown, context?: object) {
+      const pending = transactions.begin(intent, context);
       if (!pending) return;
       const { state, nonce, codeChallenge, codeChallengeMethod } = pending.authorization;
       const query = new URLSearchParams({ client_id: 'perfeng-console-login', redirect_uri: profile.redirectUri,response_type: 'code', scope: 'openid', state, nonce, code_challenge: codeChallenge, code_challenge_method: codeChallengeMethod });

@@ -200,3 +200,27 @@ test('bounded body reader admits only its exact Effect stream primitives', () =>
 test('retired token POST location does not retain native header authority', () => {
   assert.match(diagnostics({ 'src/bff/login/token-post.ts': "import { maxHeaderSize } from 'node:http';" }), /package/);
 });
+
+test('the Run reader admits only the erased HTTP error declaration', () => {
+  const file = 'src/bff/run-reader.ts';
+  const source = 'effect/http/HttpClientError';
+  assert.equal(diagnostics({ [file]: `import type { HttpClientError as Failure } from '${source}';` }), '');
+  for (const code of [
+    `import { HttpClientError } from '${source}';`,
+    `import type { RequestError } from '${source}';`,
+    `import * as E from '${source}';`,
+    `export type { HttpClientError } from '${source}';`,
+    `void import('${source}');`,
+  ]) assert.match(diagnostics({ [file]: code }), /package/, code);
+  assert.match(diagnostics({ 'src/bff/transport.ts': `import type { HttpClientError } from '${source}';` }), /package/);
+});
+
+test('named profile has only its reviewed Effect composition imports', () => {
+  const file = 'src/bff/named-profile.ts';
+  assert.equal(diagnostics({ [file]: "import { Effect, Exit, Scope } from 'effect';" }), '');
+  for (const code of [
+    "import * as E from 'effect';",
+    "import { ManagedRuntime } from 'effect';",
+    "import { HttpClient } from 'effect/http/HttpClient';",
+  ]) assert.match(diagnostics({ [file]: code }), /package/, code);
+});
