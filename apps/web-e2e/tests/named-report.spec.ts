@@ -221,7 +221,7 @@ test('named Run link signs in and downloads only an authorized original report',
       const transaction = (await context.cookies(console.origin)).find(cookie => cookie.name === '__Host-perfeng_login')!;
       expect(transaction.sameSite).toBe('Lax');
       const prior = (await context.cookies(console.origin)).find(cookie => cookie.sameSite === 'Strict');
-      if (prior) expect(await begun.text()).not.toContain(prior.value);
+      if (prior) expect((await begun.text()).includes(prior.value)).toBe(false);
       return { location: authorization.headers()['location']!, cookie: transaction.name + '=' + transaction.value };
     };
     const previous = (await context.cookies(console.origin)).find(cookie => cookie.sameSite === 'Strict')!;
@@ -239,16 +239,15 @@ test('named Run link signs in and downloads only an authorized original report',
     const losingCallback = await context.request.get(raced.location, { headers: { Cookie: raced.cookie }, maxRedirects: 0 });
     expect(losingCallback.status()).toBe(403);
 
+    await page.reload();
+    await expect(page.getByText(registered.sha256)).toBeVisible();
     const revokedAttempt = await authorizeBrowser();
-    const session = await context.request.get(api, artifactRequest);
-    const { csrf } = await session.json();
     holdMetadata = true;
     const pendingDownload = context.request.get(console.origin + consoleContent, artifactRequest)
       .then(response => response.status(), () => 0);
     await expect.poll(() => metadataRequests).toBe(1);
-    expect((await context.request.post(api + '/logout', {
-      headers: { Origin: console.origin, 'X-Perfeng-CSRF': csrf },
-    })).status()).toBe(200);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to Perfeng Console' })).toBeVisible();
     await expect.poll(() => metadataClosures, { timeout: 1500 }).toBe(1);
     expect(await pendingDownload).toBe(401);
     expect(providerContentActors).toEqual(['developer']);
