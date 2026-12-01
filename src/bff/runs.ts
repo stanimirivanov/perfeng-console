@@ -1,5 +1,5 @@
 import { transitions } from '#perfeng/run-transitions';
-import type { ArtifactResult, RunResult } from './transport-result.ts';
+import type { Artifacts, ArtifactResult, RunResult } from './transport-result.ts';
 import type { Observation, RunDetail, ArtifactClaim } from '#perfeng/contracts';
 
 /** Scope provider failures and project only fields needed by the lookup screen. */
@@ -27,6 +27,11 @@ export function runObservation(result: RunResult): {
   return { status: 200, body: { value: { id, state, revision, updatedAt, createdAt, finishedAt: finishedAt ?? null, failureCode: failure?.code ?? null, transitions }, validForMs: 10_000 } };
 }
 
+/** Identify the registered evidence shape supported by the original report route. */
+export function isOriginalReport({ kind, mediaType, format }: Artifacts[number]): boolean {
+  return kind === 'normalized' && mediaType === 'application/json' && format === 'analysis-result/v1';
+}
+
 /** Exclude provider storage locations; digests remain claims until bytes are verified. */
 export function artifactObservation(result: ArtifactResult, supportsReport = false): {
   status: number;
@@ -36,8 +41,9 @@ export function artifactObservation(result: ArtifactResult, supportsReport = fal
     const { status } = runObservation(result);
     return { status, body: { reason: status === 404 ? 'not_found' : 'unavailable' } };
   }
-  const artifacts = result.artifacts.map(({ id, runId, kind, sha256, sizeBytes, mediaType, format }) =>
-    ({
+  const artifacts = result.artifacts.map(artifact => {
+    const { id, runId, kind, sha256, sizeBytes, mediaType, format } = artifact;
+    return {
       id,
       runId,
       kind,
@@ -45,9 +51,9 @@ export function artifactObservation(result: ArtifactResult, supportsReport = fal
       sizeBytes,
       mediaType,
       format,
-      ...(supportsReport && kind === 'normalized' && mediaType === 'application/json' && format === 'analysis-result/v1'
-        ? { downloadable: true as const } : {}),
-    }));
+      ...(supportsReport && isOriginalReport(artifact) ? { downloadable: true as const } : {}),
+    };
+  });
   return { status: 200, body: { value: { artifacts }, validForMs: 10_000 } };
 }
 

@@ -28,28 +28,41 @@ export async function startNamedProfile(config: NamedProfileConfig, now = Date.n
     if (new URL(consoleOrigin).hostname === new URL(issuer).hostname) throw new Error();
     const bind = createNamedRunTransport({ origin: config.upstreamOrigin, caFile: config.upstreamCaFile });
     const sessions = createNamedSessions<ReturnType<typeof bind>>(now);
-    const custody = new WeakMap<LoginDelegationSuccess, ReturnType<typeof bind>>();
+    const custody = new WeakMap<LoginDelegationSuccess, (active: () => boolean) => ReturnType<typeof bind>>();
     const login = await Effect.runPromise(Scope.provide(makeLoginDelegation({
       consoleOrigin,
       issuer,
       ca: readProtectedFile(config.issuerCaFile, 16_384, true),
       loginPrivateKeyPem: readProtectedFile(config.loginKeyFile, 16_384, true),
       delegatePrivateKeyPem: readProtectedFile(config.delegateKeyFile, 16_384, true),
-    }, now, (observation, bearer) => { custody.set(observation, bind(bearer)); }), scope));
+    }, now, (observation, bearer) => { custody.set(observation, active => bind(bearer, active)); }), scope));
 
+    // A cross-site callback carries the transaction cookie independently of the Strict session cookie.
+    const replacements = new WeakMap<object, string>();
     return {
-      begin: login.begin,
+      signal: sessions.signal,
+      begin(intent: unknown, previous: string | undefined) {
+        if (!previous || !sessions.read(previous)) return login.begin(intent);
+        const context = {};
+        const begun = login.begin(intent, context);
+        if (begun) replacements.set(context, previous);
+        return begun;
+      },
       read: sessions.read,
       logout: sessions.logout,
-      async complete(target: string, cookies: readonly string[], previous: string | undefined, signal: AbortSignal) {
-        const replacing = !!sessions.read(previous);
-        const result = await Effect.runPromise(login.complete(target, cookies), { signal });
+      async complete(target: string, cookies: readonly string[], signal: AbortSignal) {
+        const result = await Effect.runPromise(login.complete(target, cookies), { signal }).catch(error => {
+          if (!signal.aborted) throw error;
+          return undefined;
+        });
+        if (!result) return {};
         if (!result.ok) return { clearCookie: result.clearCookie };
-        const { clearCookie, returnIntent, validUntilMs } = result;
-        const runs = custody.get(result);
+        const { clearCookie, context, returnIntent, validUntilMs } = result;
+        const previous = context && replacements.get(context);
+        const bindRuns = custody.get(result);
         custody.delete(result);
-        if (!runs || signal.aborted || (replacing && !sessions.read(previous))) return { clearCookie };
-        const id = sessions.establish(previous, runs, validUntilMs);
+        if (!bindRuns || signal.aborted || (context && !previous)) return { clearCookie };
+        const id = sessions.establish(previous, bindRuns, validUntilMs);
         const path = returnIntent.kind === 'run' ? '/runs/' + encodeURIComponent(returnIntent.runId) : '/';
         return { clearCookie, id, path };
       },

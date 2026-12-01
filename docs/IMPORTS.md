@@ -136,6 +136,16 @@ When adding a public surface, update its exact alias/entry and ownership policy,
 add an adversarial fixture, and verify compiler, Node and product-release resolution.
 Never add a broad exception or suppress a failing rule to make a build green.
 
+## Named Console profile (issue #167)
+
+`src/bff/named-profile.ts` statically imports only `makeLoginDelegation` and
+`createNamedRunTransport` across its two composition edges. Its reviewed Effect
+members are `Effect`, `Exit` and `Scope`. The listener can use the profile factory
+and its named types, the named route adapter can use only `NamedProfile` via
+`import type`, and the CLI can use only `loadNamedTls` from the profile entry.
+The Run reader alone may use `import type { HttpClientError }` from the HTTP
+error module. Architecture and product packaging check the erased import shape.
+
 ## Isolated signing-key composition bridge — issue #101
 
 The isolated packages have their own package.json scopes: Node does not inherit

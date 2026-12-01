@@ -67,8 +67,9 @@ Restart the Pod after changing a Secret mounted with `subPath`.
 The local pairing path remains available through the standalone archive.
 
 The fixture contract pins [Contracts bundle 0.30.0 and Run API 0.7.0](https://github.com/stanimirivanov/perfeng-contracts/blob/22d2638d4983abafe845d63a228e523bd30d2e00/docs/run-evidence-reads.md).
-The package evidence covers the frozen build, installed artifact and fixture
-contract. Qualify trusted Keycloak sign-in, a real machine-created Run and
+The archive isolation test starts the named profile with private regular files.
+The file-policy fixture exercises matching and mismatched supplemental groups.
+Kubernetes `subPath` mount behavior requires qualification in the environment. Qualify trusted Keycloak sign-in, a real machine-created Run and
 original report access on the selected disposable environment after the exact
 Control Plane digest is available. Record the observed contract pins and
 access decisions alongside the published image digest.

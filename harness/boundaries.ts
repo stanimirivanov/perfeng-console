@@ -21,6 +21,15 @@ export const policy: Readonly<Record<string, Policy>> = {
   simulator: { layers: ['scenarios', 'generated'], packages: ['node:child_process', 'node:crypto', 'node:fs', 'node:path'] },
 };
 
+/** Admit the Run reader's exact erased HTTP error type at each server scan. */
+export function runReaderErrorTypeAllowed(file: string, node: ts.Node): boolean {
+  const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+  const bindings = clause?.namedBindings;
+  return file === 'src/bff/run-reader.ts' && !!clause?.isTypeOnly && !clause.name &&
+    !!bindings && ts.isNamedImports(bindings) && bindings.elements.length === 1 &&
+    (bindings.elements[0]?.propertyName ?? bindings.elements[0]?.name)?.text === 'HttpClientError';
+}
+
 function inspectFile(root: string, file: string, owner: string): string[] {
   const schemaModule = relative(join(root, 'src/generated/schemas'), file);
   const browserSchema = owner === 'generated' && !schemaModule.startsWith('..');
@@ -131,6 +140,11 @@ function inspectFile(root: string, file: string, owner: string): string[] {
         report(node, 'package', 'Verified exchange uses exact named Effect capabilities; ports stay type-only.');
       return;
     }
+    if (name === 'effect/http/HttpClientError') {
+      if (!runReaderErrorTypeAllowed(relative(root, file), node))
+        report(node, 'package', 'Only the Run reader may import the named HttpClientError declaration through import type.');
+      return;
+    }
     const rules = policy[owner]!;
     // Exact module admission: package installation alone grants no BFF authority.
     const admitted: Readonly<Record<string, readonly string[]>> = {
@@ -139,7 +153,7 @@ function inspectFile(root: string, file: string, owner: string): string[] {
       'src/bff/login/identity/snapshot-contracts.ts': ['effect'],
       'src/bff/login/code-exchange.operation.ts': ['effect'],
       'src/bff/login/token-endpoint/token-post.ts': ['node:http', 'effect', 'effect/http/HttpClient', 'effect/http/HttpClientRequest', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
-      'src/bff/run-reader.ts': ['effect', 'effect/http/HttpClient', 'effect/http/HttpClientError', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
+      'src/bff/run-reader.ts': ['effect', 'effect/http/HttpClient', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
     };
     const localPackages = admitted[relative(root, file)] ?? [];
     if (!Object.hasOwn(publicImports, name) && !name.startsWith('./') && !name.startsWith('../')) {

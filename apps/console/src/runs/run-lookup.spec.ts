@@ -1,9 +1,10 @@
 import { provideSessionBoundary } from '../session/session.providers';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { RunLookup } from './run-lookup';
 import { RUN_UI } from './run-ui';
 
-beforeEach(() => TestBed.configureTestingModule({ providers: [provideSessionBoundary()] }));
+beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([]), provideSessionBoundary()] }));
 afterEach(() => { TestBed.resetTestingModule(); vi.unstubAllGlobals(); });
 
 it('route destruction aborts its pending lookup and clears the Run observation', async () => {

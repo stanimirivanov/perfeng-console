@@ -162,7 +162,8 @@ export function checkOwnership(root: string, registry: Readonly<Record<string, R
       }
     }
     const tool = name.startsWith('tools/');
-    const nativeAllowed = (member: string, node: ts.Node) => role === 'adapter' && !name.startsWith('src/bff/login/identity/') && name !== 'src/bff/transport/bounded-body.ts' && (!tool ||
+    const nativeAllowed = (member: string, node: ts.Node) => role === 'adapter' && !name.startsWith('src/bff/login/identity/') && name !== 'src/bff/transport/bounded-body.ts' &&
+      (name !== 'src/bff/session.ts' || ['AbortController', 'setTimeout'].includes(member)) && (!tool ||
       toolGlobalAllowed(name, member) || (member === 'setTimeout' && toolListenerTimerAllowed(name, node, checker)));
     const providerBindings = new Set<ts.Symbol>();
     inspectImports(source, (node, specifier) => {

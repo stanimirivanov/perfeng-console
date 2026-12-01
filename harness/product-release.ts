@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
-import { inspectImports } from './boundaries.ts';
+import { inspectImports, runReaderErrorTypeAllowed } from './boundaries.ts';
 import { publicImports, checkImportMaps } from './imports.ts';
 
 const serverBuiltins = new Set(['node:crypto', 'node:events', 'node:fs/promises', 'node:https', 'node:path', 'node:url']);
@@ -116,7 +116,7 @@ export async function bundleServer(root: string) {
           node.importClause.namedBindings.elements.length === 1 &&
           (node.importClause.namedBindings.elements[0]?.propertyName ?? node.importClause.namedBindings.elements[0]?.name)?.text === 'maxHeaderSize') return;
       if ((trustWire && name === 'effect/http/HttpClientRequest') ||
-          (file === 'src/bff/run-reader.ts' && name === 'effect/http/HttpClientError' && ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) ||
+          (name === 'effect/http/HttpClientError' && runReaderErrorTypeAllowed(file, node)) ||
           (file === 'src/bff/login/identity/token-profile.ts' && name === 'jose') ||
           (file === 'src/bff/login/identity/strict-json.ts' && name === 'jsonc-parser')) return;
       if (serverBuiltins.has(name) || (file === 'src/bff/config.ts' && name === 'node:fs') || (file.startsWith('src/bff/') && runtimePackages.has(name))) return;

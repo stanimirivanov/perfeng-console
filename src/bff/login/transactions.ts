@@ -27,6 +27,7 @@ export function createLoginTransactions(now = () => performance.now()) {
     codeVerifier: string;
     expires: number;
     returnIntent: LoginReturnIntent;
+    context?: object;
   }>();
   let stopped = false;
   let lastTime = 0;
@@ -41,7 +42,7 @@ export function createLoginTransactions(now = () => performance.now()) {
     return time;
   };
   return {
-    begin(input: unknown) {
+    begin(input: unknown, context?: object) {
       const time = clock();
       const intent = returnIntent(input);
       // Never evict an active login to admit an attacker's new request.
@@ -51,7 +52,7 @@ export function createLoginTransactions(now = () => performance.now()) {
       const nonce = secret();
       const codeVerifier = secret();
       const browserBinding = secret();
-      pending.set(state, { nonce, codeVerifier, browserBinding, expires: time + 300_000, returnIntent: intent });
+      pending.set(state, { nonce, codeVerifier, browserBinding, expires: time + 300_000, returnIntent: intent, ...(context && { context }) });
       return {
         authorization: { state, nonce, codeChallenge: createHash('sha256').update(codeVerifier).digest('base64url'), codeChallengeMethod: 'S256' as const },
         browserBinding,
@@ -64,7 +65,7 @@ export function createLoginTransactions(now = () => performance.now()) {
       // Burn the transaction before returning secrets to the future exchange
       // operation. Failure/cancellation there must require a fresh login.
       pending.delete(state);
-      return { nonce: transaction.nonce, codeVerifier: transaction.codeVerifier, returnIntent: { ...transaction.returnIntent } };
+      return { nonce: transaction.nonce, codeVerifier: transaction.codeVerifier, returnIntent: { ...transaction.returnIntent }, ...(transaction.context && { context: transaction.context }) };
     },
     stop,
   };

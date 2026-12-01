@@ -48,6 +48,7 @@ export type CodeExchangeResult =
     readonly candidates: UnverifiedCodeTokens;
     readonly nonce: string;
     readonly returnIntent: Readonly<LoginReturnIntent>;
+    readonly context?: object;
     readonly requestStartedAtMs: number;
     readonly clearCookie: string;
   };

@@ -15,11 +15,11 @@ export function createRunTransport(config: UpstreamConfig) {
 /** Bind only a verified named user's delegated credential to the fixed provider. */
 export function createNamedRunTransport(config: UpstreamTarget) {
   const target = loadUpstreamTarget(config, true);
-  return (delegatedToken: string) => bindRunReader(target, delegatedToken);
+  return (delegatedToken: string, active: () => boolean) => bindRunReader(target, delegatedToken, active);
 }
 
-function bindRunReader(target: ReturnType<typeof loadUpstreamTarget>, token: string) {
-  const read = createRunReader(target, token);
+function bindRunReader(target: ReturnType<typeof loadUpstreamTarget>, token: string, active?: () => boolean) {
+  const read = createRunReader(target, token, active);
   async function execute<Result, Error>(runId: string, operation: (id: string) => Effect.Effect<Result, Error>, signal?: AbortSignal): Promise<Result | {
     ok: false;
     reason: 'invalid_input' | 'aborted' | 'unavailable';

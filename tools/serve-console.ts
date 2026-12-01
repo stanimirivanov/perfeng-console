@@ -23,7 +23,7 @@ if (profile === 'named') {
   if (!consoleOrigin || !issuer || !issuerCaFile || !loginKeyFile || !delegateKeyFile || !upstream || !caFile ||
       tokenFile !== undefined || port === 0) throw new Error('Invalid named profile settings');
   const tls = loadNamedTls(certificate, privateKey);
-  const { origin } = await startNamedConsole({
+  const { origin, stop } = await startNamedConsole({
     ...tls,
     port,
     consoleOrigin,
@@ -34,6 +34,14 @@ if (profile === 'named') {
     upstreamOrigin: upstream,
     upstreamCaFile: caFile,
   });
+  const retire = () => {
+    void stop().catch(() => {
+      console.error('[console-defect] Named listener shutdown failed');
+      process.exitCode = 1;
+    });
+  };
+  process.once('SIGINT', retire);
+  process.once('SIGTERM', retire);
   console.error('Console URL', origin);
 } else {
   if (profile !== undefined || consoleOrigin || issuer || issuerCaFile || loginKeyFile || delegateKeyFile)

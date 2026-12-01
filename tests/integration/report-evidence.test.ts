@@ -51,10 +51,12 @@ test('named Run reader returns original Analysis Report bytes registered by the 
   chmodSync(caFile, 0o600);
   const hits: string[] = [];
   let mode = 'valid';
+  let localAuthority = true;
   const server = createServer({ cert: readFileSync(caFile), key: readFileSync(keyFile) }, (req, res) => {
     hits.push(req.url ?? '');
     assert.equal(req.headers.authorization, 'Bearer named-reader-fixture');
     if (req.url === base) {
+      if (mode === 'retired-after-registration') localAuthority = false;
       const registered = mode === 'oversized-metadata' ? { ...reportRef, sizeBytes: 1_048_577 } : reportRef;
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ artifacts: [registered] }));
     } else if (req.url === contentPath) {
@@ -80,7 +82,7 @@ test('named Run reader returns original Analysis Report bytes registered by the 
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const bind = createNamedRunTransport({ origin: 'https://127.0.0.1:' + address.port, caFile });
-  const reader = bind('named-reader-fixture');
+  const reader = bind('named-reader-fixture', () => localAuthority);
   const result = await reader.getOriginalReport(runId, reportRef.id);
   assert.deepEqual(result, { ok: true, bytes: report, digest: wireHeaders(report)['Content-Digest'] });
   assert.deepEqual(hits, [base, contentPath]);
@@ -98,4 +100,9 @@ test('named Run reader returns original Analysis Report bytes registered by the 
   const beforeRevocation = hits.length;
   assert.deepEqual(await reader.getOriginalReport(runId, reportRef.id), { ok: false, reason: 'not_found' });
   assert.deepEqual(hits.slice(beforeRevocation), [base, contentPath]);
+
+  mode = 'retired-after-registration';
+  const beforeRetirement = hits.length;
+  assert.deepEqual(await reader.getOriginalReport(runId, reportRef.id), { ok: false, reason: 'aborted' });
+  assert.deepEqual(hits.slice(beforeRetirement), [base]);
 });

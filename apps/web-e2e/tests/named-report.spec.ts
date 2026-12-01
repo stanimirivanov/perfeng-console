@@ -61,6 +61,11 @@ test('named Run link signs in and downloads only an authorized original report',
     let consoleOrigin = '';
     let grant = true;
     const providerContentActors: string[] = [];
+    let holdMetadata = false;
+    let metadataRequests = 0;
+    let metadataClosures = 0;
+    let holdBody = false;
+    let bodyClosures = 0;
 
     function token(actor: string, typ: 'ID' | 'Bearer', aud: string, azp: string, bindings: object = {}) {
       const iat = Math.floor(Date.now() / 1000);
@@ -122,9 +127,16 @@ test('named Run link signs in and downloads only an authorized original report',
       if (req.url === providerContent) providerContentActors.push(actor ?? 'anonymous');
       if (actor !== 'developer' || !grant) return res.writeHead(404).end('fixture-private-refusal');
       if (req.url === providerRun) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...completed, id: runId }));
-      if (req.url === providerRun + '/artifacts') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ artifacts: [registered] }));
+      if (req.url === providerRun + '/artifacts') {
+        if (holdMetadata) {
+          metadataRequests++;
+          res.once('close', () => { metadataClosures++; });
+          return;
+        }
+        return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ artifacts: [registered] }));
+      }
       if (req.url !== providerContent) return res.writeHead(404).end();
-      return res.writeHead(200, {
+      res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Length': registered.sizeBytes,
         'Content-Digest': 'sha-256=:' + Buffer.from(registered.sha256, 'hex').toString('base64') + ':',
@@ -133,7 +145,13 @@ test('named Run link signs in and downloads only an authorized original report',
         'X-Perfeng-Run-Id': runId,
         'X-Perfeng-Artifact-Id': registered.id,
         'X-Perfeng-Artifact-Run-Id': runId,
-      }).end(original);
+      });
+      if (holdBody) {
+        res.once('close', () => { bodyClosures++; });
+        res.write(original.subarray(0, 4));
+        return;
+      }
+      res.end(original);
     });
     cleanup.push(() => close(provider));
     const upstreamOrigin = 'https://127.0.0.1:' + await listen(provider);
@@ -143,7 +161,7 @@ test('named Run link signs in and downloads only an authorized original report',
     consoleOrigin = 'https://localhost:' + port;
 
     const console = await startNamedConsole({ ...tls, port, consoleOrigin, issuer, issuerCaFile: certFile, loginKeyFile, delegateKeyFile, upstreamOrigin, upstreamCaFile: certFile });
-    cleanup.push(() => close(console.server));
+    cleanup.push(console.stop);
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     cleanup.push(() => context.close());
     const page = await context.newPage();
@@ -191,9 +209,67 @@ test('named Run link signs in and downloads only an authorized original report',
     expect(await revoked.body()).toHaveLength(0);
     expect(revoked.headers()['cache-control']).toBe('no-store');
     expect(providerContentActors).toEqual(['developer']);
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByRole('heading', { name: 'Sign in to Perfeng Console' })).toBeVisible();
+    grant = true;
+    const authorizeBrowser = async () => {
+      const begun = await context.request.post(console.origin + '/console/auth/start', {
+        headers: { Origin: console.origin, 'X-Perfeng-CSRF': 'login' },
+      });
+      expect(begun.status()).toBe(200);
+      const { authorizationUrl } = await begun.json();
+      const authorization = await context.request.get(authorizationUrl, { maxRedirects: 0 });
+      expect(authorization.status()).toBe(303);
+      const transaction = (await context.cookies(console.origin)).find(cookie => cookie.name === '__Host-perfeng_login')!;
+      expect(transaction.sameSite).toBe('Lax');
+      const prior = (await context.cookies(console.origin)).find(cookie => cookie.sameSite === 'Strict');
+      if (prior) expect(await begun.text()).not.toContain(prior.value);
+      return { location: authorization.headers()['location']!, cookie: transaction.name + '=' + transaction.value };
+    };
+    const previous = (await context.cookies(console.origin)).find(cookie => cookie.sameSite === 'Strict')!;
+    const raced = await authorizeBrowser();
+    const replacing = await authorizeBrowser();
+    const replacement = await context.request.get(replacing.location, {
+      headers: { Cookie: replacing.cookie },
+      maxRedirects: 0,
+    });
+    expect(replacement.status()).toBe(303);
+    expect(replacement.headers()['location']).toBe('/');
+    expect((await context.request.get(console.origin + consoleContent, {
+      headers: { ...artifactRequest.headers, Cookie: previous.name + '=' + previous.value },
+    })).status()).toBe(401);
+    const losingCallback = await context.request.get(raced.location, { headers: { Cookie: raced.cookie }, maxRedirects: 0 });
+    expect(losingCallback.status()).toBe(403);
+
+    const revokedAttempt = await authorizeBrowser();
+    const session = await context.request.get(api, artifactRequest);
+    const { csrf } = await session.json();
+    holdMetadata = true;
+    const pendingDownload = context.request.get(console.origin + consoleContent, artifactRequest)
+      .then(response => response.status(), () => 0);
+    await expect.poll(() => metadataRequests).toBe(1);
+    expect((await context.request.post(api + '/logout', {
+      headers: { Origin: console.origin, 'X-Perfeng-CSRF': csrf },
+    })).status()).toBe(200);
+    await expect.poll(() => metadataClosures, { timeout: 1500 }).toBe(1);
+    expect(await pendingDownload).toBe(401);
+    expect(providerContentActors).toEqual(['developer']);
+    const loggedOutCallback = await context.request.get(revokedAttempt.location, {
+      headers: { Cookie: revokedAttempt.cookie },
+      maxRedirects: 0,
+    });
+    expect(loggedOutCallback.status()).toBe(403);
     expect((await context.request.get(console.origin + consoleContent, artifactRequest)).status()).toBe(401);
+
+    const renewed = await authorizeBrowser();
+    expect((await context.request.get(renewed.location, { headers: { Cookie: renewed.cookie }, maxRedirects: 0 })).status()).toBe(303);
+    holdMetadata = false;
+    holdBody = true;
+    const pendingBody = context.request.get(console.origin + consoleContent, artifactRequest)
+      .then(response => response.status(), () => 0);
+    await expect.poll(() => providerContentActors).toEqual(['developer', 'developer']);
+    const shutdown = console.stop();
+    await expect.poll(() => bodyClosures, { timeout: 1500 }).toBe(1);
+    expect(await pendingBody).toBe(401);
+    await shutdown;
   } finally {
     for (const stop of cleanup.reverse()) await stop();
     rmSync(directory, { recursive: true, force: true });

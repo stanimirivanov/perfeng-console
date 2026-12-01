@@ -73,7 +73,13 @@ export function toolImportError(file: string, node: ts.Node, specifier: string):
   if (ts.isImportDeclaration(node)) {
     const clause = node.importClause;
     if (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings) &&
-        clause.namedBindings.elements.length && clause.namedBindings.elements.every(member => members.includes((member.propertyName ?? member.name).text))) return;
+        clause.namedBindings.elements.length && clause.namedBindings.elements.every(member => {
+      const name = (member.propertyName ?? member.name).text;
+      if (!members.includes(name)) return false;
+      if (specifier !== '#perfeng/bff-named-profile') return true;
+      return name === 'NamedProfile' || name === 'NamedProfileConfig'
+        ? clause.isTypeOnly : !clause.isTypeOnly && !member.isTypeOnly;
+    })) return;
   }
   if (file === 'tools/public-api.ts' && ts.isExportDeclaration(node) && node.exportClause &&
       ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 &&
@@ -86,7 +92,7 @@ export function separateToolOwner(path: string): boolean {
   return path === 'tools/qualification' || path === 'tools/user-guide';
 }
 export function toolGlobalAllowed(file: string, member: string): boolean {
-  return ['tools/server/run-routes.ts', 'tools/server/named-routes.ts'].includes(file) && member === 'AbortController';
+  return ['tools/server/run-routes.ts', 'tools/server/named-routes.ts'].includes(file) && (member === 'AbortController' || member === 'AbortSignal');
 }
 
 /** The existing listener deadline is not permission to start an arbitrary global timer. */

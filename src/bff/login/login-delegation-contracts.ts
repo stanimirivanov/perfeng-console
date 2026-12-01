@@ -19,13 +19,14 @@ export type LoginDelegationResult = (Extract<CodeExchangeResult, { ok: false; }>
   readonly subject: string;
   readonly validUntilMs: number;
   readonly returnIntent: Readonly<LoginReturnIntent>;
+  readonly context?: object;
   readonly clearCookie: string;
 };
 export type LoginDelegationSuccess = Extract<LoginDelegationResult, { ok: true; }>;
 export type RetainLoginBearer = (observation: LoginDelegationSuccess, bearer: string) => void;
 
 export interface LoginDelegation {
-  readonly begin: (intent: unknown) => {
+  readonly begin: (intent: unknown, context?: object) => {
     readonly authorizationUrl: string;
     readonly setCookie: string;
   } | undefined;

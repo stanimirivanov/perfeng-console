@@ -50,8 +50,21 @@ export async function startNamedConsole(options: TlsOptions & NamedProfileConfig
   const profile = await startNamedProfile(options, now);
   try {
     const started = await listen(options, { profile, origin: options.consoleOrigin });
-    started.server.once('close', () => { void profile.stop(); });
-    return started;
+    let profileStopped: Promise<void> | undefined;
+    const stopProfile = () => profileStopped ??= profile.stop();
+    let stopped: Promise<void> | undefined;
+    function stop(): Promise<void> {
+      return stopped ??= Promise.all([
+        stopProfile(),
+        new Promise<void>((resolve, reject) => {
+          started.server.close(error => error ? reject(error) : resolve());
+        }),
+      ]).then(() => undefined);
+    }
+    started.server.once('close', () => {
+      void stopProfile().catch(() => { console.error('[console-defect] Named profile cleanup failed'); });
+    });
+    return { ...started, stop };
   } catch (error) {
     await profile.stop();
     throw error;

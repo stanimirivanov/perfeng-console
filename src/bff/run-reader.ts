@@ -4,6 +4,7 @@ import * as HttpClient from 'effect/http/HttpClient';
 import type { HttpClientError } from 'effect/http/HttpClientError';
 import * as NodeHttpClient from '@effect/platform-node/NodeHttpClient';
 import { NodeHttpIncomingMessage } from '@effect/platform-node/NodeHttpIncomingMessage';
+import { isOriginalReport } from './runs.ts';
 import type { loadUpstreamTarget } from './config.ts';
 import type { Run, Failure, RunResult, ArtifactResult, Artifacts, ReportResult } from './transport-result.ts';
 import { run_Run, run_ArtifactCollection } from '#perfeng/validators';
@@ -11,11 +12,10 @@ import { run_Run, run_ArtifactCollection } from '#perfeng/validators';
 class TransportFailure extends Data.TaggedError('TransportFailure')<{ readonly reason: Failure; }> {}
 function isRun(value: unknown): value is Run { return run_Run(value); }
 const fail = (reason: Failure) => Effect.fail(new TransportFailure({ reason }));
-const REPORT_FORMAT = 'analysis-result/v1';
 const ARTIFACT_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 /** Build a lazy, fixed-origin Run reader; the caller owns Effect execution. */
-export function createRunReader(config: ReturnType<typeof loadUpstreamTarget>, token: string) {
+export function createRunReader(config: ReturnType<typeof loadUpstreamTarget>, token: string, active = () => true) {
   const { origin, ca, deadlineMs, maxResponseBytes } = config;
   const layer = NodeHttpClient.layerNodeHttpOptions({ ca, minVersion: 'TLSv1.2', rejectUnauthorized: true, keepAlive: false });
 
@@ -36,6 +36,7 @@ export function createRunReader(config: ReturnType<typeof loadUpstreamTarget>, t
   function read<Result>(runId: string, suffix: string, accept: string, consume: (response: NodeHttpIncomingMessage<HttpClientError>) => Effect.Effect<Result, TransportFailure | HttpClientError>) {
     return Effect.scoped(Effect.gen(function* () {
       const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      if (!active()) return yield* fail('aborted');
       const response = yield* client.get(new URL('/v1/runs/' + encodeURIComponent(runId) + suffix, origin).href, {
         headers: { authorization: 'Bearer ' + token, accept },
       });
@@ -88,8 +89,7 @@ export function createRunReader(config: ReturnType<typeof loadUpstreamTarget>, t
       if (!result.ok) return result;
       const matches = result.artifacts.filter(artifact => artifact.id === artifactId);
       const report = matches[0];
-      if (!report || report.kind !== 'normalized' || report.mediaType !== 'application/json' ||
-          report.format !== REPORT_FORMAT) return { ok: false as const, reason: 'not_found' as const };
+      if (!report || !isOriginalReport(report)) return { ok: false as const, reason: 'not_found' as const };
       const { sha256, sizeBytes } = report;
       if (matches.length !== 1 || sizeBytes < 1 || sizeBytes > maxResponseBytes) return yield* fail('invalid_response');
       return yield* read(id, '/artifacts/' + artifactId + '/content', 'application/octet-stream', response => Effect.gen(function* () {
@@ -101,7 +101,7 @@ export function createRunReader(config: ReturnType<typeof loadUpstreamTarget>, t
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           'x-perfeng-evidence-media-type': 'application/json',
-          'x-perfeng-evidence-format': REPORT_FORMAT,
+          'x-perfeng-evidence-format': report.format,
           'x-perfeng-run-id': id,
           'x-perfeng-artifact-id': artifactId,
           'x-perfeng-artifact-run-id': id,

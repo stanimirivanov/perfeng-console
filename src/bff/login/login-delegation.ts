@@ -47,7 +47,7 @@ export function makeLoginDelegation(config: LoginDelegationConfig, now = Date.no
       } } : {}),
     };
     return {
-      begin: intent => isActive() ? exchange.begin(intent) : undefined,
+      begin: (intent, context) => isActive() ? exchange.begin(intent, context) : undefined,
       complete(target, cookies) {
         const operation = consumeLoginDelegation(deps, target, [...cookies]);
         return Effect.map(callers.withPermitsIfAvailable(1)(operation), result => Option.getOrElse(result, (): LoginDelegationResult => ({ ok: false, reason: 'unavailable' })));

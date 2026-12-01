@@ -155,8 +155,8 @@ Feature reader contracts stay separate from UI contracts. Cross-feature private
 imports and provider wiring outside component metadata are mechanically rejected.
 See the [H5 receipt](harness-rules.md#h5-runtime-boundary-receipt).
 
-This remains the local paired slice. H6 adds an application-scoped epoch SignalStore
-through a public invalidation port; component-scoped session and Run owners remain.
+H6 adds an application-scoped epoch SignalStore through a public invalidation port.
+Component-scoped session and Run owners apply the same epoch for local and named profiles.
 The epoch coordinator has no credential or presentation cache. Session loss/replacement
 invalidates both feature observations and Verification capability work before late
 responses can publish. Scoped denials do not log out the operator. Verification now
@@ -166,15 +166,26 @@ uncertainty remain out of scope. See the [H6 receipt](harness-rules.md#h6-shared
 
 The BFF uses the generated `#perfeng/run-transitions` entry to project pinned
 topology. The browser consumes it as DTO data, without fetching schemas or
-importing a provider runtime. Artifact-list reads share the qualified Node reader
-and never confer artifact-body access. The standalone release inventory includes
-the generated transition entry.
+importing a provider runtime. Both profiles use the qualified Node reader for
+Run and artifact-list reads. The standalone release inventory includes the
+generated transition entry.
 
-## Pending login ownership — PR52a
+## Named session and report ownership (issue #167)
 
-The BFF's [login transaction adapter](login-transactions.md) owns bounded
-process-local pending state and synchronous Node crypto. It performs no I/O,
-timers or asynchronous work, and needs no Effect runtime. Composition must stop
-it on shutdown/configuration replacement; future scoped exchange operations own
-the server-only handoff, cancellation and late-result refusal. This does not
-admit a shared-user HTTP route, browser session or provider exchange adapter.
+The BFF login transaction adapter owns bounded pending login state and synchronous
+Node crypto. The named profile binds an initiating grant to the server-side
+transaction. A top-level cross-site callback may carry only the Lax transaction
+cookie. The callback can rotate the exact initiating grant only while it is still
+active. The Strict session cookie identifies the current grant for ordinary
+Console requests.
+
+The named profile binds each session to a Run reader holding the verified delegated
+credential for that session's signed lifetime. The session owner signals expiry,
+logout, replacement and shutdown. The incoming adapter combines that signal with
+the HTTP disconnect and rechecks authorization before responding. A report read
+rechecks the named grant before the provider content request. The provider makes
+a fresh authorization decision on each dispatch. Named shutdown retires the
+profile and awaits cleanup alongside listener closure.
+
+Local pairing keeps its separate process-owned grant and legacy upstream
+configuration. Only named sessions can request the original report route.

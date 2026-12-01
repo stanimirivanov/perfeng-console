@@ -33,7 +33,7 @@ export async function handleNamed(req: IncomingMessage, res: ServerResponse, pro
     if (csrf !== 'login' || req.headers['transfer-encoding'] ||
         (req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0')) return end(403);
     const runId = INITIATION.exec(path)?.[1];
-    const begun = profile.begin(runId ? { kind: 'run', runId } : { kind: 'home' });
+    const begun = profile.begin(runId ? { kind: 'run', runId } : { kind: 'home' }, id);
     if (!begun) return end(400);
     res.setHeader('Set-Cookie', begun.setCookie);
     return json({ authorizationUrl: begun.authorizationUrl });
@@ -43,7 +43,8 @@ export async function handleNamed(req: IncomingMessage, res: ServerResponse, pro
         (req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0')) return end(400);
     const cancel = new AbortController();
     res.once('close', () => cancel.abort());
-    const result = await profile.complete(path, req.headersDistinct.cookie ?? [], id, cancel.signal);
+    const signal = AbortSignal.any([cancel.signal, profile.signal]);
+    const result = await profile.complete(path, req.headersDistinct.cookie ?? [], signal);
     if (res.destroyed) return;
     const cookies = result.clearCookie ? [result.clearCookie] : [];
     if (result.id && result.path) {

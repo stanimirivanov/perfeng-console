@@ -31,7 +31,7 @@ export function createCodeExchange(config: CodeExchangeConfig, now = () => Date.
     let active = true;
     const dependencies = { admit: login.callback, issue: assertion.issue, post: wire.post, decode: decodeCodeTokens,active: () => active, now, redirectUri: config.consoleOrigin + '/console/auth/callback' };
     return {
-      begin: (intent: unknown) => active ? login.begin(intent) : undefined,
+      begin: (intent: unknown, context?: object) => active ? login.begin(intent, context) : undefined,
       complete: (target: string, cookies: readonly string[]) => exchangeCode(dependencies, target, [...cookies]),
       stop() { active = false; login.stop(); assertion.stop(); },
     };

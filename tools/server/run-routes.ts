@@ -24,7 +24,10 @@ export function matchesRun(req: IncomingMessage, named: boolean): boolean {
 export async function handleRun(
   req: IncomingMessage,
   res: ServerResponse,
-  authorize: () => { runs: RunReader | undefined; } | undefined,
+  authorize: () => {
+    runs: RunReader | undefined;
+    signal?: AbortSignal;
+  } | undefined,
 ): Promise<void> {
   const path = req.url ?? '';
   const end = (status: number): void => { res.writeHead(status).end(); };
@@ -45,9 +48,10 @@ export async function handleRun(
   catch { return end(400); }
   const cancel = new AbortController();
   res.once('close', () => cancel.abort());
+  const signal = session.signal ? AbortSignal.any([cancel.signal, session.signal]) : cancel.signal;
   if (report) {
     if (!runs.getOriginalReport) return end(404);
-    const result = await runs.getOriginalReport(runId, report[2]!, cancel.signal);
+    const result = await runs.getOriginalReport(runId, report[2]!, signal);
     if (res.destroyed) return;
     if (!authorize()) return end(401);
     if (!result.ok) return end(runObservation(result).status);
@@ -59,8 +63,8 @@ export async function handleRun(
     }).end(result.bytes);
   }
   const result = exactRun[2]
-    ? artifactObservation(await runs.listArtifacts(runId, cancel.signal), !!runs.getOriginalReport)
-    : runObservation(await runs.getRun(runId, cancel.signal));
+    ? artifactObservation(await runs.listArtifacts(runId, signal), !!runs.getOriginalReport)
+    : runObservation(await runs.getRun(runId, signal));
   if (res.destroyed) return;
   if (!authorize()) return end(401);
   const { status, body } = result;

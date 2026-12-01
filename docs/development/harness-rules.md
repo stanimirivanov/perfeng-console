@@ -284,18 +284,20 @@ harness/tools-ownership.ts registers incoming console-server as an adapter,
 serve-console as composition, preview as an adapter and public-api as an entry.
 It admits exact static named imports/exports and members, not whole Node modules.
 Incoming node:https/createServer and preview node:http/createServer never admit
-request/get. CLI admits only its existing certificate readFile, server entry and
-BFF transport factory. Incoming server consumes the BFF factory as a type only;
-its public entry exports only startConsole. New helper imports need explicit review.
-No runtime implementation or upstream authority changes in H7.
+request/get. The CLI has the exact local transport, server entry and certificate
+reader permissions. The server entry exports `startConsole` and `startNamedConsole`.
+The named listener, named-route adapter and CLI have separate member/import-form
+allowlists for the BFF named entry. `src/bff/named-profile.ts` has exact composition
+factory and Effect member admissions. Architecture and the release scanner admit
+only the Run reader's declaration-level `HttpClientError` type import.
 
-Only the incoming server may construct AbortController for disconnect handling.
-Its connection setTimeout method is admitted only on a local listener initialized
-by a named node:https/createServer import, including renamed imports. This narrow
-syntactic provenance rule is not global timer admission. Tool loaders, including
+Incoming Run and named callback adapters own disconnect AbortControllers and
+combine their signals with the named grant or profile lifetime. The named session
+adapter owns grant cancellation and one bounded expiry timer per grant. The
+listener's connection setTimeout requires provenance from the named
+node:https/createServer import, including renamed imports. Tool loaders, including
 literal-computed forms and recognized process aliases, cannot bypass imports.
-Effect execution remains forbidden in the incoming/preview adapters; the BFF's
-qualified upstream transport and exact browser package admission are unchanged.
+Effect execution stays in the BFF compositions.
 
 Negative fixtures cover unregistered/spec-like/deep files, unsupported formats,
 symlinks, native dispatch/member aliases, namespace/lazy/type namespace imports,

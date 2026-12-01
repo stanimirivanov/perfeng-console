@@ -1,4 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { resolve } from 'node:path';
 
 export interface UpstreamConfig extends UpstreamTarget {
@@ -17,6 +18,14 @@ const fileFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLO
 
 function invalidConfig(): never {
   throw new Error('Invalid upstream configuration');
+}
+
+/** Limit named Secret file access to owner-only files or root-owned files readable by the process group. */
+export function protectedFileAccessAllowed(stat: Pick<Stats, 'uid' | 'gid' | 'mode'>, uid: number, groups: readonly number[], clusterFile: boolean): boolean {
+  const ownerOnly = stat.uid === uid && (stat.mode & 0o077) === 0;
+  const clusterGroup = clusterFile && stat.uid === 0 && (stat.mode & 0o037) === 0 &&
+    (stat.mode & 0o040) !== 0 && groups.includes(stat.gid);
+  return ownerOnly || clusterGroup;
 }
 
 /** Walk the Linux path by descriptor so replacing an ancestor cannot redirect a read. */
@@ -42,13 +51,7 @@ export function readProtectedFile(path: string, limit: number, clusterFile = fal
     const file = openSync('/proc/self/fd/' + directory + '/' + leaf, fileFlags);
     try {
       const stat = fstatSync(file);
-      // A named pod can receive root-owned Secret files through read-only,
-      // per-file mounts with group read limited to its configured fsGroup.
-      const ownerOnly = stat.uid === uid && (stat.mode & 0o077) === 0;
-      const clusterGroup = clusterFile && stat.uid === 0 &&
-        (stat.mode & 0o037) === 0 && (stat.mode & 0o040) !== 0 &&
-        (process.getgroups?.() ?? []).includes(stat.gid);
-      if (!stat.isFile() || (!ownerOnly && !clusterGroup) || stat.nlink !== 1 || stat.size === 0 || stat.size > limit) {
+      if (!stat.isFile() || !protectedFileAccessAllowed(stat, uid, clusterFile ? process.getgroups?.() ?? [] : [], clusterFile) || stat.nlink !== 1 || stat.size === 0 || stat.size > limit) {
         return invalidConfig();
       }
       const bytes = Buffer.alloc(limit + 1);
