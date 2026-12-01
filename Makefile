@@ -67,12 +67,26 @@ contracts-check:
 contracts-generate:
 	sh scripts/contracts-offline.sh --permission --allow-fs-read=. --allow-fs-read="$$(realpath node_modules)" --allow-fs-write=src/generated --allow-child-process scripts/contracts-generate.mjs --write
 
-.PHONY: console-release console-isolation-check
+.PHONY: console-release console-isolation-check console-image
 console-release: build
 	node scripts/package-console.ts
 
 console-isolation-check: doctor
 	node scripts/check-console-isolation.ts
+
+console-image: console-release
+	@set -eu; \
+	test -z "$$(git status --porcelain)" || { echo "Build the image from a clean Git checkout." >&2; exit 1; }; \
+	archive="dist/releases/perfeng-console-$$(node -p "require('./package.json').version").tar.gz"; \
+	revision="$$(git rev-parse HEAD)"; \
+	archive_sha="$$(sha256sum "$$archive" | cut -d' ' -f1)"; \
+	image="perfeng-console:review-$$revision"; \
+	docker build --platform linux/amd64 --build-arg "SOURCE_REVISION=$$revision" \
+	  --build-arg "CONSOLE_ARCHIVE_SHA256=$$archive_sha" --tag "$$image" .; \
+	mkdir -p dist/oci; \
+	docker image inspect --format '{{.Id}} {{.Architecture}} {{json .Config.Labels}}' "$$image" > dist/oci/image.txt; \
+	docker image save --output dist/oci/perfeng-console-image.tar "$$image"; \
+	cd dist/oci; sha256sum perfeng-console-image.tar > SHA256SUMS
 
 .PHONY: check-imports
 check-imports:
