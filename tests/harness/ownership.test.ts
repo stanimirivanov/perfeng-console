@@ -300,6 +300,10 @@ test('token POST may read the effective header limit without acquiring native di
 
 test('extracted server handlers retain exact capabilities', () => {
   assert.equal(inspect({ 'tools/server/run-routes.ts': 'new AbortController();' }), '');
+  assert.equal(inspect({ 'tools/server/named-routes.ts': 'new AbortController();' }), '');
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { createNamedRunTransport } from '#perfeng/bff';" }), /OWN-13/);
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { request } from 'node:https';" }), /OWN-03|OWN-13/);
+  assert.match(inspect({ 'tools/server/named-routes.ts': "import { startNamedProfile } from '#perfeng/bff-named-profile';" }), /OWN-13/);
   for (const file of ['tools/server/request-policy.ts', 'tools/server/session-routes.ts', 'tools/server/static-route.ts']) {
     assert.match(inspect({ [file]: 'new AbortController();' }), /OWN-03/);
     assert.match(inspect({ [file]: "import { request } from 'node:https';" }), /OWN-03|OWN-13/);

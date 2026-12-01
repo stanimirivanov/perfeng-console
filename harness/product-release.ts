@@ -92,6 +92,8 @@ export async function bundleServer(root: string) {
     entryPoints: ['tools/serve-console.ts'],
     bundle: true,
     format: 'esm',
+    // jsonc-parser's UMD entry hides relative require calls from esbuild.
+    mainFields: ['module', 'main'],
     platform: 'node',
     target: 'node26',
     metafile: true,
