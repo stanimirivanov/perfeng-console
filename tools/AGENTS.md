@@ -1,15 +1,16 @@
 # Console server and tooling
 
 `serve-console.ts` composes CLI settings, certificate reads, the qualified BFF
-transport and incoming listener. `console-server.ts` owns loopback HTTPS lifecycle, closed dispatch and terminal
-error containment. `server/request-policy.ts` owns pure Host/Origin/CSRF/cookie
-admission; `server/session-routes.ts` owns pairing/session wire handling;
+transport and incoming listener. `console-server.ts` owns HTTPS lifecycle, closed
+dispatch and terminal error containment. `server/request-policy.ts` owns pure Host/Origin/CSRF/cookie
+admission; `server/session-routes.ts` owns pairing/session wire handling and
+`server/named-routes.ts` owns the explicit named sign-in and callback paths;
 `server/run-routes.ts` owns the narrow read port, disconnect cancellation and
 post-await authorization; `server/static-route.ts` owns closed asset/CSP serving.
 BFF modules retain session state and upstream execution. Keep preview separate.
 `preview.mjs` is a local browser-test/development listener with no pairing or
-upstream authority; never make it a production entry. `public-api.ts` exports only
-startConsole from its owning server.
+upstream authority; never make it a production entry. `public-api.ts` exports the
+local and named startup functions from the owning server.
 
 Follow [runtime ownership](../docs/development/runtime-ownership.md) and the
 [H7 receipt](../docs/development/harness-rules.md#h7-tools-ownership-receipt).
@@ -38,3 +39,9 @@ Incoming HTTPS callbacks must contain rejected promises explicitly: EventEmitter
 not observe an async listener's return value. Catch expected decode/missing-file
 failures locally; unexpected defects reach the terminal empty-500 boundary, which
 must never emit exception text, retain a pending cookie, or write after completion.
+
+Named mode requires a configured public origin distinct from the canonical
+issuer hostname. Keep exact Host/Origin checks and the raw callback target;
+never derive issuer or redirect authority from forwarded headers. The incoming
+adapter owns disconnect cancellation and the final session recheck; only the
+BFF owns delegated Run read capabilities. See [the image handoff](../docs/development/named-console-image.md).

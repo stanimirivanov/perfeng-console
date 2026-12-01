@@ -46,6 +46,7 @@ parenthesized note may follow the target. Code review still governs permission c
 | `#perfeng/bff-delegated-snapshot` | `./src/bff/login/identity/delegated-snapshot-verifier.ts` |
 | `#perfeng/bff-resolved-delegated` | `./src/bff/login/identity/resolved-delegated-verifier.ts` |
 | `#perfeng/contracts` | `./src/shared/contracts/public-api.ts` |
+| `#perfeng/bff-named-profile` | `./src/bff/named-profile.ts` |
 | `#perfeng/bff` | `./src/bff/public-api.ts` |
 | `#perfeng/bff-config` | `./src/bff/config-public-api.ts` |
 | `#perfeng/bff-login-protocol` | `./src/bff/login/protocol.ts` |

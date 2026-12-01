@@ -52,3 +52,59 @@ export function createSession(now = () => performance.now()) {
     },
   };
 }
+
+/** Named sessions hold only the verified request capability up to its token deadline. */
+export function createNamedSessions<Reader>(now: () => number) {
+  const sessions = new Map<string, {
+    csrf: string;
+    validUntilMs: number;
+    runs: Reader;
+  }>();
+  let highWater = 0;
+  let stopped = false;
+
+  function clock() {
+    if (stopped) return;
+    const time = now();
+    if (!Number.isSafeInteger(time) || time < highWater) {
+      stopped = true;
+      sessions.clear();
+      return;
+    }
+    highWater = time;
+    return time;
+  }
+
+  function read(id: string | undefined) {
+    const time = clock();
+    if (!id || time === undefined) return;
+    const session = sessions.get(id);
+    if (session && session.validUntilMs > time) return { csrf: session.csrf, runs: session.runs };
+    sessions.delete(id);
+  }
+
+  return {
+    establish(previous: string | undefined, runs: Reader, validUntilMs: number) {
+      const time = clock();
+      if (time === undefined || validUntilMs <= time) return;
+      for (const [id, session] of sessions) if (session.validUntilMs <= time) sessions.delete(id);
+      if (sessions.size >= 128 && !(previous && sessions.has(previous))) return;
+      const id = secret();
+      if (sessions.has(id)) return;
+      const csrf = secret();
+      if (previous) sessions.delete(previous);
+      sessions.set(id, { csrf, runs, validUntilMs });
+      return id;
+    },
+    read,
+    logout(id: string | undefined, csrf: string | undefined) {
+      if (!id || !csrf) return false;
+      const session = read(id);
+      return !!session && matches(csrf, session.csrf) && sessions.delete(id);
+    },
+    stop() {
+      stopped = true;
+      sessions.clear();
+    },
+  };
+}

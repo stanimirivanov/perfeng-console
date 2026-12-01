@@ -4,6 +4,7 @@
       "#perfeng/contracts": [
         "./src/shared/contracts/public-api.ts"
       ],
+      "#perfeng/bff-named-profile": ["./src/bff/named-profile.ts"],
       "#perfeng/bff": [
         "./src/bff/public-api.ts"
       ],

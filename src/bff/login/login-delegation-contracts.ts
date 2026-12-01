@@ -2,7 +2,7 @@ import type { Effect } from 'effect';
 import type { CodeExchangeResult, LoginReturnIntent } from './login-contracts.ts';
 import type { CodePairVerifier } from './identity/snapshot-contracts.ts';
 import type { SigningKeyGetConfig } from './identity/signing-key-contracts.ts';
-import type { VerifiedDelegation, VerifiedDelegationResult } from './verified-delegation-contracts.ts';
+import type { VerifiedDelegation, VerifiedDelegationResult, VerifiedDelegationSuccess } from './verified-delegation-contracts.ts';
 
 export interface LoginDelegationConfig extends SigningKeyGetConfig {
   readonly consoleOrigin: string;
@@ -21,6 +21,9 @@ export type LoginDelegationResult = (Extract<CodeExchangeResult, { ok: false; }>
   readonly returnIntent: Readonly<LoginReturnIntent>;
   readonly clearCookie: string;
 };
+export type LoginDelegationSuccess = Extract<LoginDelegationResult, { ok: true; }>;
+export type RetainLoginBearer = (observation: LoginDelegationSuccess, bearer: string) => void;
+
 export interface LoginDelegation {
   readonly begin: (intent: unknown) => {
     readonly authorizationUrl: string;
@@ -36,4 +39,5 @@ export interface LoginDelegationDependencies {
   readonly exchange: (target: string, cookies: readonly string[]) => Effect.Effect<CodeExchangeResult, unknown>;
   readonly verifyPair: CodePairVerifier['verify'];
   readonly delegate: VerifiedDelegation['delegate'];
+  readonly retain?: (login: LoginDelegationSuccess, delegation: VerifiedDelegationSuccess) => boolean;
 }

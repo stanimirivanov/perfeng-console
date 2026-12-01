@@ -108,6 +108,7 @@ function inspectFile(root: string, file: string, owner: string): string[] {
       values: readonly string[];
       types: readonly string[];
     }> = {
+      'src/bff/named-profile.ts': { values: ['Effect', 'Exit', 'Scope'], types: [] },
       'src/bff/login/verified-code-exchange.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
       'src/bff/login/verified-delegation.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
       'src/bff/login/login-delegation.ts': { values: ['Effect', 'Option', 'Semaphore'], types: ['Scope'] },
@@ -138,7 +139,7 @@ function inspectFile(root: string, file: string, owner: string): string[] {
       'src/bff/login/identity/snapshot-contracts.ts': ['effect'],
       'src/bff/login/code-exchange.operation.ts': ['effect'],
       'src/bff/login/token-endpoint/token-post.ts': ['node:http', 'effect', 'effect/http/HttpClient', 'effect/http/HttpClientRequest', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
-      'src/bff/run-reader.ts': ['effect', 'effect/http/HttpClient', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
+      'src/bff/run-reader.ts': ['effect', 'effect/http/HttpClient', 'effect/http/HttpClientError', '@effect/platform-node/NodeHttpClient', '@effect/platform-node/NodeHttpIncomingMessage'],
     };
     const localPackages = admitted[relative(root, file)] ?? [];
     if (!Object.hasOwn(publicImports, name) && !name.startsWith('./') && !name.startsWith('../')) {

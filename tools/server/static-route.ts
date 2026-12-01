@@ -8,7 +8,7 @@ export async function handleStatic(req: IncomingMessage, res: ServerResponse, ro
   const path = req.url;
   const end = (status: number): void => { res.writeHead(status).end(); };
   if (req.method !== 'GET' || !path) return end(404);
-  const shell = path === '/' || path === '/verification';
+  const shell = path === '/' || path === '/verification' || /^\/runs\/perf-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$/.test(path);
   if (!shell && !/^\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)) return end(404);
   let data: Buffer;
   try {

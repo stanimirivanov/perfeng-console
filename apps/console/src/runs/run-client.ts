@@ -96,7 +96,16 @@ async function artifactClaims(id: string, signal: AbortSignal): Promise<{
           !/^[a-f0-9]{64}$/.test(String(v.sha256)) || !Number.isSafeInteger(v.sizeBytes) || Number(v.sizeBytes) < 0) {
         throw new Error('Invalid artifact binding');
       }
-      return { id: String(v.id), runId: id, kind: String(v.kind), sha256: String(v.sha256),sizeBytes: Number(v.sizeBytes), mediaType: String(v.mediaType), format: String(v.format) };
+      return {
+        id: String(v.id),
+        runId: id,
+        kind: String(v.kind),
+        sha256: String(v.sha256),
+        sizeBytes: Number(v.sizeBytes),
+        mediaType: String(v.mediaType),
+        format: String(v.format),
+        ...(v.downloadable === true ? { downloadable: true } : {}),
+      };
     });
     return { value: { status: 'available', artifacts }, validForMs: body.validForMs };
   } catch { return { value: { status: 'unavailable' }, validForMs: 10_000, denied }; }

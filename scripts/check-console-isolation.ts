@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import { serverSources } from '#perfeng/harness/product-release';
 
 const temporary = mkdtempSync(join(tmpdir(), 'perfeng-console-isolation-'));
 const source = join(temporary, 'source');
@@ -29,27 +30,7 @@ const inputs = [
   'harness/boundaries.ts',
   'harness/product-release.ts',
   'scripts/package-console.ts',
-  'tools/serve-console.ts',
-  'tools/console-server.ts',
-  'tools/server/request-policy.ts',
-  'tools/server/session-routes.ts',
-  'tools/server/run-routes.ts',
-  'tools/server/static-route.ts',
-  'src/shared/contracts/public-api.ts',
-  'src/bff/public-api.ts',
-  'src/bff/config-public-api.ts',
-  'tools/public-api.ts',
-  'src/bff/session.ts',
-  'src/bff/csp.ts',
-  'src/bff/runs.ts',
-  'src/bff/config.ts',
-  'src/bff/transport.ts',
-  'src/bff/run-reader.ts',
-  'src/bff/transport-result.ts',
-  'src/generated/transitions.ts',
-  'src/generated/run.ts',
-  'src/generated/validators.mjs',
-  'src/shared/contracts/observation.ts',
+  ...serverSources,
 ];
 
 try {

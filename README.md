@@ -58,12 +58,12 @@ sources, extracts the archive into a second directory, and verifies HTTPS pairin
 in Chromium. It requires the repository's pinned toolchain, installed Chromium,
 OpenSSL and tar.
 
-To enable exact Run lookup, start the console with all three server settings:
+For exact Run lookup in the local operator profile, start Console with three server settings.
 `PERFENG_UPSTREAM_ORIGIN` (the fixed control-plane HTTPS origin),
 `PERFENG_UPSTREAM_TOKEN_FILE`, and `PERFENG_UPSTREAM_CA_FILE`. Use absolute paths
 to owner-only files in protected directories. The browser receives safe Run detail fields and the pinned transition graph,
 plus artifact metadata with SHA-256 claims. Provider failure messages and artifact
-storage URIs remain server-side. The view does not download or verify artifact bytes. A lookup has a three-second deadline and its
+storage URIs remain server-side. A lookup has a three-second deadline and its
 evidence expires within ten seconds of dispatch. Reconnect requires a fresh
 lookup. Run listing and history remain unavailable.
 
@@ -72,5 +72,20 @@ revisions are session observations, not a durable history; skipped revisions rem
 unknown. Expiry, disconnection, hidden-page invalidation or a new Run clears the
 view. A separate artifact-service failure displays unavailable rather than an empty
 list; loss of session or Run authorization clears the Run. COMPLETED describes
-execution, not a performance PASS. Execution identity and report/provenance reads
-remain explicit gaps. All guide examples use test-owned fixtures.
+execution, not a performance PASS. All guide examples use test-owned fixtures.
+
+## Named Console profile
+
+The in-cluster product profile uses an explicitly configured Keycloak issuer and
+separate login and delegation clients. Open `/runs/<run-id>` to return to the exact
+Run after sign-in. Run Detail shows each registered digest and size. For an
+eligible Analysis Report, **Download original report** returns the unchanged
+bytes as an attachment after Console checks the current provider authorization
+and compares the bytes with the registered size and SHA-256. The attachment
+includes a verified `Content-Digest` header.
+
+The original-report read uses [Contracts PR #114](https://github.com/stanimirivanov/perfeng-contracts/pull/114).
+The TLS and Chromium fixtures exercise the user journey offline. Compatibility with a released
+Control Plane requires the separate [#384 receipt](https://github.com/stanimirivanov/perfeng-control-plane/issues/384).
+See [the named Console image and runtime inputs](docs/development/named-console-image.md)
+for release build, handoff and qualification.

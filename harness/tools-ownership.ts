@@ -6,6 +6,7 @@ export const toolRoles = {
   'tools/server/request-policy.ts': 'adapter',
   'tools/server/session-routes.ts': 'adapter',
   'tools/server/run-routes.ts': 'adapter',
+  'tools/server/named-routes.ts': 'adapter',
   'tools/server/static-route.ts': 'adapter',
   'tools/serve-console.ts': 'composition',
   'tools/preview.mjs': 'adapter',
@@ -18,8 +19,10 @@ const imports: Readonly<Record<string, Readonly<Record<string, readonly string[]
     'node:url': ['fileURLToPath'],
     'node:events': ['once'],
     '#perfeng/bff-session': ['createSession'],
+    '#perfeng/bff-named-profile': ['startNamedProfile', 'NamedProfile', 'NamedProfileConfig'],
     './server/request-policy.ts': ['requestAllowed', 'sessionId', 'SESSION_PATH'],
     './server/session-routes.ts': ['handleSession'],
+    './server/named-routes.ts': ['handleNamed', 'matchesNamed'],
     './server/run-routes.ts': ['handleRun', 'matchesRun', 'RunReader'],
     './server/static-route.ts': ['handleStatic'],
   },
@@ -32,8 +35,12 @@ const imports: Readonly<Record<string, Readonly<Record<string, readonly string[]
   'tools/server/run-routes.ts': {
     './request-policy.ts': ['readAllowed'],
     'node:http': ['IncomingMessage', 'ServerResponse'],
-    '#perfeng/bff-session': ['createSession'],
-    '#perfeng/bff-runs': ['artifactObservation', 'runObservation', 'RunResult', 'ArtifactResult'],
+    '#perfeng/bff-runs': ['artifactObservation', 'runObservation', 'RunResult', 'ArtifactResult', 'ReportResult'],
+  },
+  'tools/server/named-routes.ts': {
+    'node:http': ['IncomingMessage', 'ServerResponse'],
+    '#perfeng/bff-named-profile': ['NamedProfile'],
+    './request-policy.ts': ['COOKIE_ATTRIBUTES', 'SESSION_COOKIE', 'SESSION_PATH', 'readAllowed'],
   },
   'tools/server/static-route.ts': {
     'node:http': ['IncomingMessage', 'ServerResponse'],
@@ -43,7 +50,8 @@ const imports: Readonly<Record<string, Readonly<Record<string, readonly string[]
   },
   'tools/serve-console.ts': {
     'node:fs/promises': ['readFile'],
-    './console-server.ts': ['startConsole'],
+    './console-server.ts': ['startConsole', 'startNamedConsole'],
+    '#perfeng/bff-named-profile': ['loadNamedTls'],
     '#perfeng/bff': ['createRunTransport'],
   },
   'tools/preview.mjs': {
@@ -52,7 +60,7 @@ const imports: Readonly<Record<string, Readonly<Record<string, readonly string[]
     'node:path': ['resolve', 'extname'],
     '#perfeng/bff-csp': ['renderConsoleHtml'],
   },
-  'tools/public-api.ts': { './console-server.ts': ['startConsole'] },
+  'tools/public-api.ts': { './console-server.ts': ['startConsole', 'startNamedConsole'] },
 };
 
 /** Named member admission prevents createServer from admitting request/get or a namespace. */
@@ -68,8 +76,8 @@ export function toolImportError(file: string, node: ts.Node, specifier: string):
         clause.namedBindings.elements.length && clause.namedBindings.elements.every(member => members.includes((member.propertyName ?? member.name).text))) return;
   }
   if (file === 'tools/public-api.ts' && ts.isExportDeclaration(node) && node.exportClause &&
-      ts.isNamedExports(node.exportClause) && node.exportClause.elements.length === 1 &&
-      node.exportClause.elements.every(member => members.includes((member.propertyName ?? member.name).text) && member.name.text === 'startConsole')) return;
+      ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 &&
+      node.exportClause.elements.every(member => members.includes(member.name.text) && !member.propertyName)) return;
   return 'Use only reviewed named imports/exports; namespaces, default, lazy and import-type namespace forms grant extra authority.';
 }
 
@@ -78,7 +86,7 @@ export function separateToolOwner(path: string): boolean {
   return path === 'tools/qualification' || path === 'tools/user-guide';
 }
 export function toolGlobalAllowed(file: string, member: string): boolean {
-  return file === 'tools/server/run-routes.ts' && member === 'AbortController';
+  return ['tools/server/run-routes.ts', 'tools/server/named-routes.ts'].includes(file) && member === 'AbortController';
 }
 
 /** The existing listener deadline is not permission to start an arbitrary global timer. */

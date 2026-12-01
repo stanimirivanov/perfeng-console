@@ -28,7 +28,7 @@ export function runObservation(result: RunResult): {
 }
 
 /** Exclude provider storage locations; digests remain claims until bytes are verified. */
-export function artifactObservation(result: ArtifactResult): {
+export function artifactObservation(result: ArtifactResult, supportsReport = false): {
   status: number;
   body: Observation<{ artifacts: ArtifactClaim[]; }> | { reason: string; };
 } {
@@ -37,8 +37,18 @@ export function artifactObservation(result: ArtifactResult): {
     return { status, body: { reason: status === 404 ? 'not_found' : 'unavailable' } };
   }
   const artifacts = result.artifacts.map(({ id, runId, kind, sha256, sizeBytes, mediaType, format }) =>
-    ({ id, runId, kind, sha256, sizeBytes, mediaType, format }));
+    ({
+      id,
+      runId,
+      kind,
+      sha256,
+      sizeBytes,
+      mediaType,
+      format,
+      ...(supportsReport && kind === 'normalized' && mediaType === 'application/json' && format === 'analysis-result/v1'
+        ? { downloadable: true as const } : {}),
+    }));
   return { status: 200, body: { value: { artifacts }, validForMs: 10_000 } };
 }
 
-export type { RunResult, ArtifactResult } from './transport-result.ts';
+export type { RunResult, ArtifactResult, ReportResult } from './transport-result.ts';

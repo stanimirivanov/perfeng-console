@@ -125,13 +125,22 @@ session, enrollment or service permission; preserve the whole three-second budge
 `login/verified-delegation.ts` joins private delegate exchange and signed resolved
 verification. Only trusted initial-login custody may provide its context; bind the
 original issuer/human, retain credentials inside the operation, clamp validity by
-both lifetimes and fence late results. Its minimal observation creates neither a
-session nor current CP authority. Source proof/custody and route activation remain
-separate; never serialize the input or raw candidate into browser DTOs.
+both lifetimes and fence late results. Its optional custody callback receives the exact
+successfully verified bearer only within the login owner. Never serialize the input
+or raw candidate into browser DTOs.
 
 `login/login-delegation.ts` owns consumed-login response custody through verified
 delegation, using separate login/delegate key configuration. Only signed original
 pair proof may supply the original human; retain exact initial access primitives
 before awaits. Keep callback navigation/cookie deletion independent of claims and
-return only minimal observation. Missing at_hash keeps its accepted custody limits;
-no session, stored credential or service permission is activated by this owner.
+return only a minimal observation. Missing at_hash keeps its accepted custody limits.
+
+`named-profile.ts` activates the opt-in named product session. After all login
+fences, it captures a fixed-origin Run reader over the exact delegated bearer.
+Keep bearer custody inside that reader and session expiry bounded by the signed
+delegated and original lifetimes. Session observations and report links are
+non-authoritative. The reader obtains current provider authorization for each
+metadata and content read, then verifies contract headers and original bytes
+against the independent registration before responding. Keep the report
+transport on the Service-authorized content operation in Contracts #114 and
+preserve the local pairing transport's independent legacy configuration.

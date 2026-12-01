@@ -4,6 +4,7 @@ import { RunLookup } from './runs/run-lookup';
 import { VERIFICATION_ACCESS } from "./verification/access.port";
 
 export const routes: Routes = [
+  { path: "runs/:runId", component: RunLookup },
   { path: "", pathMatch: "full", component: RunLookup },
   {
     path: "verification",

@@ -8,6 +8,10 @@
 }
 <main #main id="main" tabindex="-1">
   @if (mode() === 'paired' || mode() === 'preview') { <router-outlet /> }
+  @if (mode() === 'named') {
+    <h1>Sign in to Perfeng Console</h1>
+    <button type="button" [disabled]="pending()" (click)="login()">Sign in with Keycloak</button>
+  }
   @if (mode() === 'pairing') {
     <h1>Pair local console</h1>
     <p id="pair-help">Enter the single-use code shown in the console server terminal.</p>

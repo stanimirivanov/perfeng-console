@@ -1,1 +1,1 @@
-export { startConsole } from './console-server.ts';
+export { startConsole, startNamedConsole } from './console-server.ts';
