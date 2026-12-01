@@ -28,6 +28,13 @@ jobs:
       - run: make browser-test
       - run: make console-isolation-check
       - run: make stack-admission
+      - run: make console-image
+      - uses: actions/upload-artifact@v7
+        with:
+          name: console-linux-amd64-image
+          path: dist/oci/
+          if-no-files-found: error
+          retention-days: 7
   harness-self-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
