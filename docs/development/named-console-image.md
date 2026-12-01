@@ -49,7 +49,15 @@ Environment owns the Service, Gateway route, hostnames, and trust configuration.
 | `PERFENG_UPSTREAM_CA_FILE` | Absolute path to the Control Plane CA bundle. |
 
 Use trusted HTTPS to Console. Keep the externally selected Host header intact
-at the Gateway. Supply key material exclusively at runtime from Environment's
+at the Gateway. Register `<Console origin>/console/auth/callback` for the
+`perfeng-console-login` client. The reviewed trust profile uses separate signed
+assertions for that client and `perfeng-console-delegate`, with delegation
+restricted to the `perfeng-control-plane` audience. The issuer needs to be
+reachable over trusted HTTPS by both the browser and the Console.
+See the [login protocol](login-protocol.md) and
+[delegated exchange contract](delegated-exchange.md) for the claim profiles.
+
+Supply key material exclusively at runtime from Environment's
 approved handoff. Mount individual files read-only with Kubernetes Secret
 `subPath` mounts in `/run/perfeng-secrets`. Use root-owned files with mode
 `0440` and a group matching the workload's supplemental `fsGroup`, or
@@ -58,6 +66,7 @@ only by their owner and use regular files without symbolic or hard links.
 Restart the Pod after changing a Secret mounted with `subPath`.
 The local pairing path remains available through the standalone archive.
 
+The fixture contract pins [Contracts bundle 0.30.0 and Run API 0.7.0](https://github.com/stanimirivanov/perfeng-contracts/blob/22d2638d4983abafe845d63a228e523bd30d2e00/docs/run-evidence-reads.md).
 The package evidence covers the frozen build, installed artifact and fixture
 contract. Qualify trusted Keycloak sign-in, a real machine-created Run and
 original report access on the selected disposable environment after the exact
