@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
+      source_sha: ${{ steps.source.outputs.source_sha }}
       source_tree: ${{ steps.source.outputs.source_tree }}
       archive_sha256: ${{ steps.image.outputs.archive_sha256 }}
       config_digest: ${{ steps.image.outputs.config_digest }}
@@ -147,8 +148,9 @@ jobs:
     permissions:
       packages: write
     env:
-      SOURCE_SHA: ${{ inputs.source_sha }}
+      SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       SOURCE_TREE: ${{ needs.build.outputs.source_tree }}
+      CANDIDATE_TAG: ${{ format('sha-{0}-{1}-{2}', needs.build.outputs.source_sha, github.run_id, github.run_attempt) }}
       ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
       CONFIG_DIGEST: ${{ needs.build.outputs.config_digest }}
       IMAGE_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
@@ -168,7 +170,7 @@ jobs:
           printf '%s  console-image/perfeng-console-image.tar\n' "$IMAGE_TAR_SHA256" | sha256sum --strict --check
           docker image load --input console-image/perfeng-console-image.tar
           docker image tag "perfeng-console:review-$SOURCE_SHA" \
-            "$CONSOLE_REPOSITORY:sha-$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            "$CONSOLE_REPOSITORY:$CANDIDATE_TAG"
       - name: Authenticate to GHCR
         id: login
         shell: bash
@@ -179,10 +181,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="sha-$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          candidate="$CONSOLE_REPOSITORY:$tag"
+          candidate="$CONSOLE_REPOSITORY:$CANDIDATE_TAG"
           docker image push --platform linux/amd64 "$candidate" | tee "$RUNNER_TEMP/console-push.log"
-          manifest_digest="$(awk -v prefix="$tag:" '$1 == prefix && $2 == "digest:" { print $3 }' \
+          manifest_digest="$(awk -v prefix="$CANDIDATE_TAG:" '$1 == prefix && $2 == "digest:" { print $3 }' \
             "$RUNNER_TEMP/console-push.log")"
           if [[ ! "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Expected one registry manifest digest from the candidate push"
