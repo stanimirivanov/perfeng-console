@@ -20,6 +20,7 @@ build context excludes source code, local configuration and credential files.
 make bootstrap
 make verify
 make browser-test
+make supply-chain
 make console-image
 (cd dist/oci && sha256sum -c SHA256SUMS)
 ```
@@ -35,10 +36,11 @@ Confirm the selected source SHA and its Console quality evidence. After the
 publisher is reviewed and merged, run **Build and optionally publish Console
 image** in GitHub Actions on `main`. Enter the full reviewed commit SHA as
 `source_sha` and leave `publish` unchecked. The workflow checks the commit's
-ancestry against the main revision captured at dispatch, builds with
-`make console-image`, and records the source tree, checksums and image config
-digest. Review that build and approve the exact source before dispatching
-again with the same `source_sha` and `publish` checked.
+ancestry against the main revision captured at dispatch. It runs
+`make supply-chain` on the selected commit's frozen dependency graph before
+building the image with `make console-image`. It records the source tree,
+checksums and image config digest. Review that build and approve the exact
+source before dispatching again with the same `source_sha` and `publish` checked.
 
 The publish job uses the verified build artifact and pushes a Linux AMD64
 candidate tagged `sha-<source_sha>-<run_id>-<attempt>` to
@@ -64,11 +66,18 @@ Match the pulled manifest digest, config digest, Linux AMD64 platform,
 the receipt. Give Environment the verified digest reference and the
 Actions run URL to accompany its Deployment Lock.
 
-For the first Environment #439 candidate, the proposed Console source is the
-PR #168 merge commit `d8dc55bab81f9281424d259fcdc65545ee753d0f`. Its tree
+The reviewed functional baseline for the first Environment #439 candidate is
+the PR #168 merge commit `d8dc55bab81f9281424d259fcdc65545ee753d0f`. Its tree
 `338a6904ea3ded073a66a6de7dbab3e366628127` matches the reviewed head
 `3bd45eec7540cb7a33b539153c410283662f6121`.
 [Console PR #168 merge commit](https://github.com/stanimirivanov/perfeng-console/commit/d8dc55bab81f9281424d259fcdc65545ee753d0f)
+
+Select a reviewed descendant on `main` for the first dispatch. It must include
+a compatible `ws` fix (`8.23.0` or later in the 8.x line) in both the Console
+and isolated Effect Node locks and pass the Console supply-chain and
+isolated Effect Node audits. Both graphs at the functional baseline pin
+`ws@8.22.1`, which fails these audits.
+[GitHub advisory GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
 
 Use the qualified Control Plane #384 image
 `ghcr.io/stanimirivanov/perfeng-control-plane@sha256:2eecee71078c1071eefcc48288f242701062dff5ed2c06b2d94548348c8a7bc7`

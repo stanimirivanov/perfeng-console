@@ -32,6 +32,19 @@ jobs:
       image_tar_sha256: ${{ steps.image.outputs.image_tar_sha256 }}
       artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
+      # GitHub expression comparisons ignore case. Reject lookalike refs and
+      # repositories before using their dispatch SHA to check ancestry (Console #169).
+      - name: Require the canonical main dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REPOSITORY" != "stanimirivanov/perfeng-console" ] ||
+             [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Dispatch must use refs/heads/main in stanimirivanov/perfeng-console"
+            exit 1
+          fi
+      # Pin checkout code against action tag retargeting. Bind ancestry to the
+      # dispatch SHA because main can advance while the run queues (Console #169).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
@@ -52,6 +65,7 @@ jobs:
             echo "::error::source_sha must identify an existing commit"
             exit 1
           fi
+          # Limit executable build inputs to official main history as of dispatch (Console #169).
           if ! git merge-base --is-ancestor "$REQUESTED_SOURCE_SHA" "$GITHUB_SHA"; then
             echo "::error::source_sha must be reachable from the main dispatch revision"
             exit 1
@@ -72,6 +86,8 @@ jobs:
             printf 'Workflow run: %s, attempt %s\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/bootstrap
+      - name: Audit the requested source's frozen dependency graph
+        run: make supply-chain
       - name: Build and verify the Linux AMD64 image archive
         id: image
         shell: bash
@@ -110,6 +126,8 @@ jobs:
             printf 'Image archive SHA-256: %s\n\n' "$image_tar_sha256"
             printf 'Image config digest: %s\n\n' "$config_digest"
           } >> "$GITHUB_STEP_SUMMARY"
+      # Pin the uploader so a retargeted tag cannot substitute the image
+      # artifact passed to the packages-write job (Console #169).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: archive
         with:
@@ -123,7 +141,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.repository == 'stanimirivanov/perfeng-console' && github.ref == 'refs/heads/main' && inputs.publish
+    if: needs.build.result == 'success' && inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -136,6 +154,8 @@ jobs:
       IMAGE_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
       IMAGE_TAR_SHA256: ${{ needs.build.outputs.image_tar_sha256 }}
     steps:
+      # Pin both artifact actions in this job so a retargeted tag cannot run
+      # replacement code with the packages-write token (Console #169).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: needs.build.outputs.artifact_id != ''
         with:
