@@ -5,6 +5,8 @@
 - Build from a reviewed Console commit with the pinned Node and pnpm.
 - The Linux AMD64 image contains the existing Console release archive and the
   pinned Node runtime. It runs under UID and GID 1000.
+- Dispatch the publisher from main with the reviewed source SHA. After
+  publication, give Environment the independently verified manifest digest.
 - Test the exact artifact with the pinned Service-authorized Run evidence
   contract. Live qualification follows Control Plane issue #384.
 
@@ -26,8 +28,51 @@ Confirm architecture `amd64`, source revision and product archive SHA-256 in
 `dist/oci/image.txt`. A changed product archive fails the build's checksum
 validation. The hosted browser job uploads `console-linux-amd64-image` with
 the image archive, its checksum and its local image identity.
-After a reviewed publication, record the registry manifest digest separately
-and give Environment that digest-addressed reference to pin.
+
+## Publish a reviewed candidate
+
+Confirm the selected source SHA and its Console quality evidence. After the
+publisher is reviewed and merged, run **Build and optionally publish Console
+image** in GitHub Actions on `main`. Enter the full reviewed commit SHA as
+`source_sha` and leave `publish` unchecked. The workflow checks the commit's
+ancestry against the main revision captured at dispatch, builds with
+`make console-image`, and records the source tree, checksums and image config
+digest. Review that build and approve the exact source before dispatching
+again with the same `source_sha` and `publish` checked.
+
+The publish job uses the verified build artifact and pushes a Linux AMD64
+candidate tagged `sha-<source_sha>-<run_id>-<attempt>` to
+`ghcr.io/stanimirivanov/perfeng-console`. It checks the registry manifest
+against the saved image config and pulls the manifest by digest to verify
+the image metadata. Use `console-image-receipt.json` from the successful
+run to identify the digest-addressed reference. If a candidate push succeeds
+but verification fails, resolve the failure before issuing a new dispatch.
+
+On a fresh Docker host with package read access, download the receipt and
+independently pull and inspect its reference:
+
+```bash
+reference="$(jq -er .reference console-image-receipt.json)"
+docker image pull --platform linux/amd64 "$reference"
+docker buildx imagetools inspect --raw "$reference" | jq -er .config.digest
+docker image inspect "$reference" |
+  jq '.[0] | {Os, Architecture, user: .Config.User, labels: .Config.Labels}'
+```
+
+Match the pulled manifest digest, config digest, Linux AMD64 platform,
+`1000:1000` user, OCI source URL, source SHA and product archive SHA-256 to
+the receipt. Give Environment the verified digest reference and the
+Actions run URL to accompany its Deployment Lock.
+
+For the first Environment #439 candidate, the proposed Console source is the
+PR #168 merge commit `d8dc55bab81f9281424d259fcdc65545ee753d0f`. Its tree
+`338a6904ea3ded073a66a6de7dbab3e366628127` matches the reviewed head
+`3bd45eec7540cb7a33b539153c410283662f6121`.
+[Console PR #168 merge commit](https://github.com/stanimirivanov/perfeng-console/commit/d8dc55bab81f9281424d259fcdc65545ee753d0f)
+
+Use the qualified Control Plane #384 image
+`ghcr.io/stanimirivanov/perfeng-control-plane@sha256:2eecee71078c1071eefcc48288f242701062dff5ed2c06b2d94548348c8a7bc7`
+as the provider pin for that handoff. [Control Plane #384 qualification receipt](https://github.com/stanimirivanov/perfeng-control-plane/issues/384#issuecomment-7329989515)
 
 ## Runtime inputs
 

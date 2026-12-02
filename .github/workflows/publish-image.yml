@@ -1,0 +1,209 @@
+name: Build and optionally publish Console image
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full lowercase commit SHA reachable from the main dispatch revision
+        type: string
+        required: true
+      publish:
+        description: Publish the verified candidate to GHCR
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CONSOLE_REPOSITORY: ghcr.io/stanimirivanov/perfeng-console
+  CONSOLE_SOURCE_URL: https://github.com/stanimirivanov/perfeng-console
+
+jobs:
+  build:
+    if: github.repository == 'stanimirivanov/perfeng-console' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      source_tree: ${{ steps.source.outputs.source_tree }}
+      archive_sha256: ${{ steps.image.outputs.archive_sha256 }}
+      config_digest: ${{ steps.image.outputs.config_digest }}
+      image_tar_sha256: ${{ steps.image.outputs.image_tar_sha256 }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and check out the requested source commit
+        id: source
+        shell: bash
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_sha must be a full lowercase commit SHA"
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "$REQUESTED_SOURCE_SHA" 2>/dev/null)" != commit ]]; then
+            echo "::error::source_sha must identify an existing commit"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$REQUESTED_SOURCE_SHA" "$GITHUB_SHA"; then
+            echo "::error::source_sha must be reachable from the main dispatch revision"
+            exit 1
+          fi
+
+          git checkout --detach "$REQUESTED_SOURCE_SHA"
+          source_sha="$(git rev-parse HEAD)"
+          test "$source_sha" = "$REQUESTED_SOURCE_SHA"
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          {
+            printf 'source_sha=%s\n' "$source_sha"
+            printf 'source_tree=%s\n' "$source_tree"
+          } >> "$GITHUB_OUTPUT"
+          {
+            printf 'Source SHA: %s\n\n' "$source_sha"
+            printf 'Source tree: %s\n\n' "$source_tree"
+            printf 'Publisher workflow SHA: %s\n\n' "$GITHUB_WORKFLOW_SHA"
+            printf 'Workflow run: %s, attempt %s\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/bootstrap
+      - name: Build and verify the Linux AMD64 image archive
+        id: image
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          make console-image
+          (cd dist/oci && sha256sum --strict --check SHA256SUMS)
+          image_tar=dist/oci/perfeng-console-image.tar
+          image_tar_sha256="$(sha256sum "$image_tar" | cut -d' ' -f1)"
+          archive="dist/releases/perfeng-console-$(node -p "require('./package.json').version").tar.gz"
+          archive_sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
+
+          # Hash the saved config bytes so the comparison works across Docker image stores.
+          config_path="$(tar -xOf "$image_tar" manifest.json | jq -er \
+            --arg image "perfeng-console:review-$SOURCE_SHA" \
+            'select(length == 1) | .[0] | select(.RepoTags | index($image)) | .Config')"
+          tar -xOf "$image_tar" -- "$config_path" > "$RUNNER_TEMP/console-image-config.json"
+          config_digest="sha256:$(sha256sum "$RUNNER_TEMP/console-image-config.json" | cut -d' ' -f1)"
+          jq -e --arg source "$CONSOLE_SOURCE_URL" --arg revision "$SOURCE_SHA" --arg archive "$archive_sha256" '
+            .os == "linux" and .architecture == "amd64" and .config.User == "1000:1000" and
+            .config.Labels["org.opencontainers.image.source"] == $source and
+            .config.Labels["org.opencontainers.image.revision"] == $revision and
+            .config.Labels["io.perfeng.console.archive.sha256"] == $archive
+          ' "$RUNNER_TEMP/console-image-config.json"
+
+          {
+            printf 'archive_sha256=%s\n' "$archive_sha256"
+            printf 'config_digest=%s\n' "$config_digest"
+            printf 'image_tar_sha256=%s\n' "$image_tar_sha256"
+          } >> "$GITHUB_OUTPUT"
+          {
+            printf 'Verified platform and user: linux/amd64, 1000:1000\n\n'
+            printf 'Product archive SHA-256: %s\n\n' "$archive_sha256"
+            printf 'Image archive SHA-256: %s\n\n' "$image_tar_sha256"
+            printf 'Image config digest: %s\n\n' "$config_digest"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: archive
+        with:
+          name: console-image-${{ github.run_attempt }}
+          path: dist/oci/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record build-only outcome
+        if: ${{ !inputs.publish }}
+        run: echo 'Build-only verification passed. Registry publication was skipped.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    if: github.repository == 'stanimirivanov/perfeng-console' && github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      SOURCE_TREE: ${{ needs.build.outputs.source_tree }}
+      ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+      CONFIG_DIGEST: ${{ needs.build.outputs.config_digest }}
+      IMAGE_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+      IMAGE_TAR_SHA256: ${{ needs.build.outputs.image_tar_sha256 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.build.outputs.artifact_id != ''
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: console-image
+      - name: Check and load the build artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  console-image/perfeng-console-image.tar\n' "$IMAGE_TAR_SHA256" | sha256sum --strict --check
+          docker image load --input console-image/perfeng-console-image.tar
+          docker image tag "perfeng-console:review-$SOURCE_SHA" \
+            "$CONSOLE_REPOSITORY:sha-$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Authenticate to GHCR
+        id: login
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish and verify the registry manifest and image
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="sha-$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          candidate="$CONSOLE_REPOSITORY:$tag"
+          docker image push --platform linux/amd64 "$candidate" | tee "$RUNNER_TEMP/console-push.log"
+          manifest_digest="$(awk -v prefix="$tag:" '$1 == prefix && $2 == "digest:" { print $3 }' \
+            "$RUNNER_TEMP/console-push.log")"
+          if [[ ! "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Expected one registry manifest digest from the candidate push"
+            exit 1
+          fi
+
+          reference="$CONSOLE_REPOSITORY@$manifest_digest"
+          docker buildx imagetools inspect --raw "$reference" |
+            jq -e --arg config "$CONFIG_DIGEST" '.config.digest == $config'
+          docker image pull --platform linux/amd64 "$reference"
+          docker image inspect "$reference" |
+            jq -e --arg source "$CONSOLE_SOURCE_URL" --arg revision "$SOURCE_SHA" --arg archive "$ARCHIVE_SHA256" '
+              .[0] | .Os == "linux" and .Architecture == "amd64" and .Config.User == "1000:1000" and
+              .Config.Labels["org.opencontainers.image.source"] == $source and
+              .Config.Labels["org.opencontainers.image.revision"] == $revision and
+              .Config.Labels["io.perfeng.console.archive.sha256"] == $archive
+            '
+
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          jq -n --arg reference "$reference" --arg candidate "$candidate" --arg manifest "$manifest_digest" \
+            --arg config "$CONFIG_DIGEST" --arg archive "$ARCHIVE_SHA256" --arg image_tar "$IMAGE_TAR_SHA256" \
+            --arg source "$CONSOLE_SOURCE_URL" --arg revision "$SOURCE_SHA" --arg tree "$SOURCE_TREE" \
+            --arg workflow "$GITHUB_WORKFLOW_SHA" --arg run "$run_url" --arg artifact "$IMAGE_ARTIFACT_ID" '{
+              reference: $reference, candidate: $candidate, manifest_digest: $manifest,
+              config_digest: $config, archive_sha256: $archive,
+              image_artifact_id: $artifact, image_tar_sha256: $image_tar,
+              source: $source, source_sha: $revision, source_tree: $tree,
+              workflow_sha: $workflow, run_url: $run, platform: "linux/amd64", user: "1000:1000"
+            }' > console-image-receipt.json
+          {
+            printf 'Verified registry reference: %s\n\n' "$reference"
+            printf 'Candidate tag: %s\n\n' "$candidate"
+            printf 'Source SHA: %s\n\n' "$SOURCE_SHA"
+            printf 'Image config digest: %s\n\n' "$CONFIG_DIGEST"
+            printf 'Receipt: console-image-receipt.json\n\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Log out of GHCR
+        if: ${{ always() && (steps.login.outcome == 'success' || steps.login.outcome == 'failure') }}
+        run: docker logout ghcr.io
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: console-image-receipt-${{ github.run_attempt }}
+          path: console-image-receipt.json
+          if-no-files-found: error
