@@ -72,12 +72,22 @@ the PR #168 merge commit `d8dc55bab81f9281424d259fcdc65545ee753d0f`. Its tree
 `3bd45eec7540cb7a33b539153c410283662f6121`.
 [Console PR #168 merge commit](https://github.com/stanimirivanov/perfeng-console/commit/d8dc55bab81f9281424d259fcdc65545ee753d0f)
 
-Select a reviewed descendant on `main` for the first dispatch. It must include
-a compatible `ws` fix (`8.23.0` or later in the 8.x line) in both the Console
-and isolated Effect Node locks and pass the Console supply-chain and
-isolated Effect Node audits. Both graphs at the functional baseline pin
-`ws@8.22.1`, which fails these audits.
+Select a reviewed descendant on `main` that includes the `ws@8.23.1` lock
+update for the first dispatch. The functional baseline resolves `ws@8.22.1`,
+which fails the Console, Effect Node and Effect code-generation audits for
+GHSA-37g9-w4hg-h9qr. With `ws@8.23.1`, frozen script-disabled installation and
+the high-severity audit gate pass for all three graphs. The code-generation
+fixture reproduced the original oracle output and nine expected generator
+failures. The dated qualification receipts retain their original inputs and results.
 [GitHub advisory GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+
+Pinned pnpm selected `ws@8.23.1` within the `^8.22.1` range declared by
+`@effect/platform-node-shared`. npm published it on `2026-11-27T18:19:04.388Z`,
+which meets the 1440-minute release-age floor. It is MIT-licensed, supports
+Node `>=10.0.0` and declares
+optional `bufferutil` `^4.0.1` and `utf-8-validate` `>=5.0.2` peers. The lockfile
+integrity matches the npm manifest and tarball SHA-512.
+[npm package metadata](https://registry.npmjs.org/ws/8.23.1)
 
 Use the qualified Control Plane #384 image
 `ghcr.io/stanimirivanov/perfeng-control-plane@sha256:2eecee71078c1071eefcc48288f242701062dff5ed2c06b2d94548348c8a7bc7`
