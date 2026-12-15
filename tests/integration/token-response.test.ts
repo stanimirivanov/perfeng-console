@@ -99,3 +99,14 @@ test('non-text boundary inputs refuse without throwing or exposing backend type 
     for (const decode of [decodeCodeTokens, decodeDelegatedTokens]) assert.deepEqual(Reflect.apply(decode, undefined, [value]), invalid);
   }
 });
+
+test('Keycloak empty delegated scope represents zero scopes', () => {
+  const response = { ...delegated, refresh_expires_in: 0 };
+  const expected = decodeDelegatedTokens(JSON.stringify(response));
+  assert.equal(expected.ok, true);
+  assert.deepEqual(decodeDelegatedTokens(JSON.stringify({ ...response, scope: '' })), expected);
+  assert.deepEqual(decodeCodeTokens(JSON.stringify({ ...code, scope: '' })), invalid);
+  for (const scope of [' ', ' offline_access', 'offline_access', null]) {
+    assert.deepEqual(decodeDelegatedTokens(JSON.stringify({ ...response, scope })), invalid);
+  }
+});

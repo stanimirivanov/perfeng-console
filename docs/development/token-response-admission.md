@@ -30,6 +30,7 @@ into browser responses, diagnostics, audit, URLs or persistent receipts.
   including 300. Reject error/error_description/error_uri in a success envelope.
   Compact three-segment base64url token shape is a Keycloak profile requirement;
   it does not establish canonical encoding, algorithm, signature or claims.
+- An empty delegated scope represents zero scopes. Code exchange still requires a nonempty scope when the field is present.
 - Optional scope uses the OAuth scope-token grammar and cannot contain
   offline_access. It is never projected as a permission or service grant.
   Optional refresh_expires_in must be a nonnegative safe integer; it does not
