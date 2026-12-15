@@ -40,7 +40,7 @@ function hasDuplicateJsonMemberNames(text: string): boolean {
 /** Validate the common private envelope. Unknown fields remain untrusted;
  * phase decoders project only known candidates and grant no identity/authority.
  */
-export function decodeTokenEnvelope(text: unknown): TokenEnvelope | undefined {
+export function decodeTokenEnvelope(text: unknown, phase: 'code' | 'delegated' = 'code'): TokenEnvelope | undefined {
   if (typeof text !== 'string' || !text || text.length > MAX_BODY_BYTES || Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return;
   try {
     // Native JSON parsing owns grammar. This profile deliberately permits only
@@ -55,7 +55,8 @@ export function decodeTokenEnvelope(text: unknown): TokenEnvelope | undefined {
         typeof record.token_type !== 'string' || record.token_type.toLowerCase() !== 'bearer' ||
         !isValidExpiresIn(record.expires_in) || !isJwtShapedToken(record.access_token)) return;
     // Offline credentials are outside the pilot; scope never supplies grants.
-    if (record.scope !== undefined && (typeof record.scope !== 'string' || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(record.scope) || record.scope.split(' ').includes('offline_access'))) return;
+    const emptyDelegatedScope = phase === 'delegated' && record.scope === '';
+    if (record.scope !== undefined && !emptyDelegatedScope && (typeof record.scope !== 'string' || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(record.scope) || record.scope.split(' ').includes('offline_access'))) return;
     if (record.refresh_expires_in !== undefined && (typeof record.refresh_expires_in !== 'number' || !Number.isSafeInteger(record.refresh_expires_in) || record.refresh_expires_in < 0)) return;
     return { ...record, access_token: record.access_token, expires_in: record.expires_in };
   } catch { return; }
